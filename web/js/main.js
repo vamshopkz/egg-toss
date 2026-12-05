@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.0.0';
-import * as M from './models.js?v=1.0.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALL } from './world.js?v=1.0.0';
-import { Particles, EggTrail } from './trails.js?v=1.0.0';
-import { Net, cleanName } from './net.js?v=1.0.0';
-import { UI } from './ui.js?v=1.0.0';
-import { SFX } from './sfx.js?v=1.0.0';
+import * as D from './data.js?v=1.0.1';
+import * as M from './models.js?v=1.0.1';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALL } from './world.js?v=1.0.1';
+import { Particles, EggTrail } from './trails.js?v=1.0.1';
+import { Net, cleanName } from './net.js?v=1.0.1';
+import { UI } from './ui.js?v=1.0.1';
+import { SFX } from './sfx.js?v=1.0.1';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -95,7 +95,7 @@ function syncPets(k, list) {
       const [b, i, r, sz] = key.split(':').map(Number);
       const obj = M.makePet({ b, i, r });
       obj.scale.setScalar(sz); obj.userData.sz = sz;
-      const h = Math.max(0.3, P.half - 0.5 - 0.35 * sz);
+      const h = Math.max(0.3, P.half - 0.3 - 0.8 * sz);
       obj.position.set(P.q.pen.x + (Math.random() * 2 - 1) * h, obj.userData.hover, P.q.pen.z + (Math.random() * 2 - 1) * h);
       obj.rotation.y = Math.random() * 6.28;
       P.pets.add(obj);
@@ -107,7 +107,7 @@ function updatePens(dt) {
   for (const P of W.plots) {
     const cx = P.q.pen.x, cz = P.q.pen.z;
     for (const a of P.petObjs) {
-      const o = a.obj, sz = o.userData.sz || 1, h = Math.max(0.3, P.half - 0.5 - 0.35 * sz); a.t += dt;
+      const o = a.obj, sz = o.userData.sz || 1, h = Math.max(0.3, P.half - 0.3 - 0.8 * sz); a.t += dt;
       if (a.wait > 0) { a.wait -= dt; o.position.y = (o.userData.hover + (o.userData.hover ? Math.sin(a.t * 2) * 0.08 : 0)) * sz; if (a.wait <= 0) { a.tx = cx + (Math.random() * 2 - 1) * h; a.tz = cz + (Math.random() * 2 - 1) * h; } continue; }
       const dx = a.tx - o.position.x, dz = a.tz - o.position.z, d = Math.hypot(dx, dz);
       // загон мог уменьшиться у чужого игрока — держим внутри

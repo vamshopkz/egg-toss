@@ -1,7 +1,7 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall } from './models.js?v=1.0.0';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.0.0';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall } from './models.js?v=1.0.1';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.0.1';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
 export const STALL = { x: 0, z: -1.5, w: 4.4, d: 3.4 };
