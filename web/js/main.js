@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.0.1';
-import * as M from './models.js?v=1.0.1';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALL } from './world.js?v=1.0.1';
-import { Particles, EggTrail } from './trails.js?v=1.0.1';
-import { Net, cleanName } from './net.js?v=1.0.1';
-import { UI } from './ui.js?v=1.0.1';
-import { SFX } from './sfx.js?v=1.0.1';
+import * as D from './data.js?v=1.0.2';
+import * as M from './models.js?v=1.0.2';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALL } from './world.js?v=1.0.2';
+import { Particles, EggTrail } from './trails.js?v=1.0.2';
+import { Net, cleanName } from './net.js?v=1.0.2';
+import { UI } from './ui.js?v=1.0.2';
+import { SFX } from './sfx.js?v=1.0.2';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -434,6 +434,18 @@ const taps = new Map();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
 const cvs = renderer.domElement;
+// ---------- телефон: играем горизонтально ----------
+// Android Chrome умеет повернуть экран сам, но только во весь экран и только после нажатия.
+async function goLandscape() {
+  if (!isTouch) return;
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (e) { /* айфон и некоторые браузеры не дают — тогда просим повернуть руками */ }
+}
+// первое касание экрана — сразу во весь экран и горизонтально
+document.addEventListener('pointerdown', () => { if (!document.fullscreenElement) goLandscape(); }, { capture: true });
 cvs.addEventListener('pointerdown', e => {
   SFX.unlock();
   taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
@@ -502,6 +514,11 @@ function updateCamera(dt) {
     tl = hatch.at.clone().add(new THREE.Vector3(0, (mode === 'result' ? 0.25 : 0.85) * zg, 0));
     tp = hatch.at.clone().addScaledVector(hatch.camDir, 4.4 * (0.35 + 0.65 * zg)).add(new THREE.Vector3(0, 2.0 * (0.4 + 0.6 * zg), 0));
     if (innerHeight > innerWidth) tp.addScaledVector(hatch.camDir, 1.6);
+    // телефон боком: карточка справа, поэтому питомца показываем левее
+    if (mode === 'result' && innerHeight < 560 && innerWidth > innerHeight) {
+      const f = tl.clone().sub(tp).setY(0).normalize(), right = new THREE.Vector3(-f.z, 0, f.x);
+      tp.addScaledVector(right, 1.4 * zg); tl.addScaledVector(right, 1.4 * zg);
+    }
     k = 1 - Math.exp(-dt * 4);
   } else {
     tl = me.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
@@ -741,7 +758,7 @@ const G = {
   reset() { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall,
+  startCharge, releaseCharge, hatchTap, goToStall, goLandscape,
 };
 const ui = new UI(G);
 window.G = G; G.ui = ui;

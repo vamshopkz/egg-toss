@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.0.1';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.0.1';
-import { trailPreview } from './trails.js?v=1.0.1';
-import { SFX } from './sfx.js?v=1.0.1';
+import * as D from './data.js?v=1.0.2';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.0.2';
+import { trailPreview } from './trails.js?v=1.0.2';
+import { SFX } from './sfx.js?v=1.0.2';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -62,12 +62,15 @@ export class UI {
     this.toasts = el('div', 'toasts');
     this.hintEl = el('div', 'hint');
     this.altEl = el('div', 'alt', '<b></b><span></span>');
+    // в вертикальном положении телефона — просим повернуть
+    this.rot = el('div', 'rotate', `<svg class="rph" viewBox="0 0 120 120"><g class="ph"><rect x="38" y="14" width="44" height="80" rx="9" fill="#fff"/><rect x="43" y="24" width="34" height="58" rx="3" fill="#7cc8ff"/><circle cx="60" cy="88" r="3" fill="#7cc8ff"/></g><path d="M18 70 A44 44 0 0 1 44 22" stroke="#ffd23f" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M36 14l10 8-10 8z" fill="#ffd23f"/></svg><div class="rt">Поверни телефон боком</div><div class="rs">В Яйцеброс играют горизонтально</div>`);
+    const rb = el('button', 'btn yellow', 'Повернуть'); rb.onclick = () => G.goLandscape(); this.rot.append(rb);
     this.tbtn = el('button', 'btn purple tbtn', IC.swap + '<span>Обмен</span>');
     this.tbtn.addEventListener('pointerdown', e => e.stopPropagation());
     this.tbtn.onclick = () => { if (this.tfn) this.tfn(); };
     this.askEl = el('div', 'ask');
     app.append(this.tbtn, this.askEl);
-    app.append(this.tl, this.top, this.tr, this.upg, this.thr, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl);
+    app.append(this.tl, this.top, this.tr, this.upg, this.thr, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
     this.lastRefresh = 0;
   }
   isOpen() { return !!this.sheet || !!this.resEl; }
@@ -85,6 +88,7 @@ export class UI {
     this.upg.classList.toggle('can', can);
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
     this.thr.style.display = busy ? 'none' : '';
+    this.joyHint.style.visibility = busy ? 'hidden' : '';
     this.upg.style.display = busy ? 'none' : '';
     // сервер
     const k = G.net.server;
@@ -469,7 +473,7 @@ export class UI {
       const r = el('div', 'set-row');
       const inp = el('input', 'inp'); inp.value = G.S.name; inp.maxLength = 16; inp.placeholder = 'Твой ник';
       const go = el('button', 'btn', 'Играть!');
-      const done = () => { if (G.setName(inp.value)) { SFX.click(); this.close(); this.toast('Привет, ' + G.S.name + '!'); } else this.toast('Такой ник нельзя, придумай другой'); };
+      const done = () => { if (G.setName(inp.value)) { SFX.click(); G.goLandscape(); this.close(); this.toast('Привет, ' + G.S.name + '!'); } else this.toast('Такой ник нельзя, придумай другой'); };
       go.onclick = done; inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(); });
       r.append(inp, go); b.append(r);
       b.append(el('div', 'info', 'Ник можно поменять потом в настройках (шестерёнка справа вверху).'));

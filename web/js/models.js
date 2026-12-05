@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.0.1';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.0.2';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();

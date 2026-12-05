@@ -243,3 +243,26 @@ button { font-family: inherit; cursor: pointer; }
   .hud-tr .rbtn .ic { width: 30px; height: 30px; }
   .stat { font-size: 16px; min-width: 104px; }
 }
+
+/* телефон вертикально — просим повернуть */
+.rotate { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: linear-gradient(#2b8cff, #7a4dff); color: #fff; }
+.rotate .rph { width: 150px; height: 150px; }
+.rotate .ph { transform-origin: 60px 54px; animation: rot 2.2s ease-in-out infinite; }
+@keyframes rot { 0%, 25% { transform: rotate(0deg) } 55%, 85% { transform: rotate(-90deg) } 100% { transform: rotate(0deg) } }
+.rotate .rt { font-size: 28px; font-weight: 900; text-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.rotate .rs { font-size: 17px; font-weight: 800; opacity: .9; }
+.rotate .btn { margin-top: 8px; font-size: 20px; padding: 12px 28px; }
+@media (orientation: portrait) and (pointer: coarse) { .rotate { display: flex; } }
+
+/* телефон боком (низкий экран): карточка нового питомца справа, питомец виден слева */
+@media (max-height: 560px) and (orientation: landscape) {
+  .result { left: auto; right: calc(10px + var(--safe-r)); transform: none; width: min(400px, 48vw); bottom: calc(8px + var(--safe-b)); padding: 8px 10px; border-radius: 20px; }
+  .result .nm { font-size: 18px; }
+  .result .rows { font-size: 13px; margin: 4px 0 8px; gap: 2px 10px; }
+  .result .btns { gap: 6px; }
+  .result .btns .btn { min-height: 40px; font-size: 14px; min-width: 100px; padding: 6px; }
+  .result .info { font-size: 12px; }
+  .banner { top: 26%; font-size: clamp(30px, 6vw, 48px); }
+  .sheet-h { padding: 8px 10px 8px 16px; font-size: 20px; }
+  .sheet-h .x { width: 40px; height: 40px; }
+}
