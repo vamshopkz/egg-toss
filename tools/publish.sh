@@ -20,7 +20,7 @@ git commit -q -m "Яйцеброс $VER" -m "Co-Authored-By: Claude Opus 5.5 <no
 git $CRED push -q "https://github.com/$REPO.git" main
 SITE=$HERE/build/site
 rm -rf "$HERE/build/site"; mkdir -p $HERE/build
-cp -R $HERE/web $SITE && rm -f $SITE/_*.html $SITE/_*.js
+cp -R $HERE/web $SITE && rm -f $SITE/_*(N)
 touch $SITE/.nojekyll
 cd $SITE
 git init -q -b gh-pages
