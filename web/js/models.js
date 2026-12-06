@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.4.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.5.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -631,6 +631,7 @@ export function makePet(p, own = false) {
   const g = new THREE.Group(); g.add(mesh);
   g.userData = { mesh, h: G.h, hover: G.hover };
   if (p.a >= 0) addAura(g, p.a);
+  if (p.a2 >= 0) addAura(g, p.a2, true); // двойная аура — второе кольцо пошире
   return g;
 }
 
@@ -671,17 +672,19 @@ function auraOrbit(a, R, h) {
   auraGeo.set(k, geo);
   return geo;
 }
-export function addAura(g, a) {
+export function addAura(g, a, second = false) {
   if (!AURAS[a]) return;
-  if (g.userData.aura) { g.remove(g.userData.aura); auraSet.delete(g.userData.aura); }
-  const h = Math.max(0.6, g.userData.h || 1), R = Math.max(0.55, h * 0.6), M = auraMat(a);
+  const slot = second ? 'aura2' : 'aura';
+  if (g.userData[slot]) { g.remove(g.userData[slot]); auraSet.delete(g.userData[slot]); }
+  const h = Math.max(0.6, g.userData.h || 1), R = Math.max(0.55, h * 0.6) * (second ? 1.35 : 1), M = auraMat(a);
   const grp = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.045, 6, 40), M.ring); ring.rotation.x = PI / 2; ring.position.y = 0.06;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R, h * 1.3, 24, 1, true), M.beam); beam.position.y = h * 0.65;
   const orb = new THREE.Mesh(auraOrbit(a, R, h), [M.orb, M.orb, M.orb]);
   grp.add(ring, beam, orb);
   grp.userData = { ring, orb, a, t: Math.random() * 6 };
-  g.add(grp); g.userData.aura = grp; auraSet.add(grp);
+  if (second) { beam.visible = false; ring.position.y = 0.14; }
+  g.add(grp); g.userData[slot] = grp; auraSet.add(grp);
 }
 function inScene(o) { while (o) { if (o.isScene) return true; o = o.parent; } return false; }
 export function updateAuras(dt, time) {

@@ -1,7 +1,7 @@
 // Маленькие картинки для меню: питомцы, заборы, дорожки. Рисуются по очереди, чтобы не тормозило.
 import * as THREE from 'three';
-import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.4.0';
-import { BIOMES } from './data.js?v=1.4.0';
+import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.5.0';
+import { BIOMES } from './data.js?v=1.5.0';
 
 let R, S, cam, env;
 function init() {
@@ -41,7 +41,7 @@ function lazy(key, make, img) {
   pump();
 }
 export function petThumb(p, img) {
-  lazy('p' + p.b + ':' + p.i + ':' + p.r + ':' + (p.a >= 0 ? p.a : -1), () => {
+  lazy('p' + p.b + ':' + p.i + ':' + p.r + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1), () => {
     const g = makePet(p); g.rotation.y = 0.5;
     const h = g.userData.h + g.userData.hover;
     g.position.y = g.userData.hover;

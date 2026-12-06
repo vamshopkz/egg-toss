@@ -384,3 +384,31 @@ button { font-family: inherit; cursor: pointer; }
   .acc-ava { transform: scale(.8); height: 62px; } .acc-plus { width: 60px; height: 60px; font-size: 50px; line-height: 58px; }
   .acc-nm { font-size: 17px; }
 }
+
+/* подарки */
+.hud-gifts { top: calc(80px + var(--safe-t)); right: calc(10px + var(--safe-r)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+.gbtn { position: relative; }
+.gbtn .dot, .hud-tr .btn .dot { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; border-radius: 12px; background: #ff3b3b; border: 3px solid #fff; font-size: 13px; display: none; align-items: center; justify-content: center; }
+.gbtn.can .dot { display: flex; animation: pop 1s infinite; }
+.gbtn .tm { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); font-size: 11px; background: rgba(20,24,60,.7); border-radius: 8px; padding: 0 5px; }
+.gbtn .tm:empty { display: none; }
+.hud-tr .btn { position: relative; }
+.hud-tr .btn.can::after { content: '!'; position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 12px; background: #ff3b3b; border: 3px solid #fff; font-size: 13px; display: flex; align-items: center; justify-content: center; animation: pop 1s infinite; }
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.dcard { background: #fff; border: 3px solid var(--panel-line); border-radius: 16px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; opacity: .82; }
+.dcard.next { opacity: 1; border-color: #ff4a7a; box-shadow: 0 0 0 3px #ffd1dc; }
+.dcard.got { opacity: .6; background: #eefbf2; }
+.dcard.admin { border-color: #ff4dff; background: linear-gradient(135deg, #ffe0e0, #fff6c8, #e0ffe8, #e0f0ff, #ffe0ff); opacity: 1; }
+.dday { font-weight: 900; font-size: 14px; color: #c42a55; }
+.gicon { width: 84px; height: 64px; display: flex; align-items: center; justify-content: center; }
+.gicon .ic { width: 46px; height: 46px; } .gicon img { width: 84px; height: 64px; object-fit: contain; } .gicon canvas { width: 84px; height: 50px; border-radius: 10px; background: linear-gradient(#1b2a6a, #4a6ad6); }
+.dtx { font-weight: 900; font-size: 12px; line-height: 1.15; min-height: 28px; display: flex; align-items: center; }
+.dst { font-weight: 900; font-size: 12px; color: #7a7f99; }
+.dst.ok { color: var(--green-d); }
+.dcard .btn { min-height: 36px; font-size: 14px; padding: 4px 10px; border-radius: 12px; }
+/* обновление */
+.upd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #fff; border: 3px solid var(--panel-line); border-radius: 16px; padding: 8px 12px; margin-bottom: 12px; }
+.upd.on { border-color: var(--green); background: #e9fff2; }
+.upd .ut { flex: 1; font-weight: 900; font-size: 15px; min-width: 160px; }
+.upd .btn { min-height: 40px; font-size: 15px; padding: 6px 14px; }
+@media (max-height: 480px) { .hud-gifts { top: calc(70px + var(--safe-t)); gap: 6px; } }

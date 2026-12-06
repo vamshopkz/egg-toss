@@ -1,7 +1,7 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -454,7 +454,45 @@ export function rollAura(rnd = Math.random) {
 // даже если число больше 1000, аура выпадает не всегда — только в 3 случаях из 10
 export const AURA_CHANCE = 0.3;
 export const auraOf = p => (p && p.a >= 0 && p.a < AURAS.length) ? AURAS[p.a] : null;
-export const auraBonus = p => { const a = auraOf(p); return a ? a.bonus : 0; };
+export const auraOf2 = p => (p && p.a2 >= 0 && p.a2 < AURAS.length) ? AURAS[p.a2] : null; // вторая аура (двойная аура)
+export const auraBonus = p => { const a = auraOf(p), b = auraOf2(p); return (a ? a.bonus : 0) + (b ? b.bonus : 0); };
+
+// ---------- подарки за дни игры (кнопка «Подарок») ----------
+// Каждый день, когда заходишь в игру, открывается следующий подарок. 50 дней, на 50-й — Админ Пэт.
+// t: coins — монеты, pen — улучшение загона, tm — улучшение дорожки, pet — питомец, trail — след, admin — Админ Пэт
+const pet2 = (b, i, r, a, a2) => ({ t: 'pet', p: { b, i, r, s: 1, a, a2 } });
+export const DAILY = [
+  // 1-я неделя — как придумал автор игры
+  { t: 'coins', v: 1000 }, { t: 'pen' }, { t: 'coins', v: 1e4 }, pet2(4, 0, 0, 2800, 4800), { t: 'coins', v: 1e5 }, { t: 'coins', v: 5e5 }, { t: 'coins', v: 1e6 },
+  // дальше подарки всё дороже
+  { t: 'coins', v: 2e6 }, { t: 'pen' }, { t: 'coins', v: 5e6 }, pet2(5, 0, 1, 3500, 5000), { t: 'coins', v: 1e7 }, { t: 'tm' }, { t: 'coins', v: 2.5e7 },
+  { t: 'coins', v: 5e7 }, { t: 'pen' }, { t: 'coins', v: 1e8 }, pet2(4, 3, 2, 5700, 6000), { t: 'coins', v: 2.5e8 }, { t: 'trail', key: 'fire' }, { t: 'coins', v: 5e8 },
+  { t: 'coins', v: 1e9 }, { t: 'pen' }, { t: 'coins', v: 2e9 }, pet2(9, 41, 3, 7300, 7700), { t: 'coins', v: 5e9 }, { t: 'tm' }, { t: 'coins', v: 1e10 },
+  { t: 'coins', v: 2.5e10 }, { t: 'pen' }, { t: 'coins', v: 5e10 }, pet2(10, 40, 3, 8000, 8300), { t: 'coins', v: 1e11 }, { t: 'trail', key: 'rainbow' }, { t: 'coins', v: 2.5e11 },
+  { t: 'coins', v: 5e11 }, { t: 'pen' }, { t: 'coins', v: 1e12 }, pet2(19, 41, 2, 8500, 8800), { t: 'coins', v: 2.5e12 }, { t: 'tm' }, { t: 'coins', v: 5e12 },
+  { t: 'coins', v: 1e13 }, { t: 'pen' }, { t: 'coins', v: 2.5e13 }, pet2(24, 40, 3, 9500, 9900), { t: 'coins', v: 5e13 }, { t: 'trail', key: 'galaxy' }, { t: 'coins', v: 1e14 },
+  { t: 'admin' },
+];
+// ---------- подарки за время игры (кнопка с телефоном) ----------
+// 5 подарков открываются через 1, 3, 6, 10 и 15 минут игры; собрал все — начинается новый круг
+export const TIME_GIFTS = [
+  { sec: 60, g: { t: 'coins', v: 1000 } },
+  { sec: 180, g: { t: 'coins', v: 5000 } },
+  { sec: 360, g: { t: 'coins', v: 10000 } },
+  { sec: 600, g: { t: 'pet', p: { b: 4, i: 0, r: 0, s: 1 } } },
+  { sec: 900, g: { t: 'coins', v: 100000 } },
+];
+export function giftText(g) {
+  switch (g.t) {
+    case 'coins': return fmtWords(g.v) + ' монет';
+    case 'pen': return 'Улучшение загона';
+    case 'tm': return 'Улучшение дорожки';
+    case 'trail': { const T = TRAILS.find(x => x.key === g.key); return 'След «' + (T ? T.name : '') + '»'; }
+    case 'admin': return 'Админ Пэт!';
+    case 'pet': return petName(g.p) + (g.p.a2 >= 0 ? ' с двойной аурой' : g.p.a >= 0 ? ' с аурой' : '');
+  }
+  return '';
+}
 
 export function petIncome(p) {
   if (p.i < 0) return ADMIN_INCOME + auraBonus(p);

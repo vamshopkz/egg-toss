@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.4.0';
-import * as M from './models.js?v=1.4.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.4.0';
-import { Particles, EggTrail } from './trails.js?v=1.4.0';
-import { Net, cleanName } from './net.js?v=1.4.0';
-import { UI } from './ui.js?v=1.4.0';
-import { SFX } from './sfx.js?v=1.4.0';
+import * as D from './data.js?v=1.5.0';
+import * as M from './models.js?v=1.5.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.5.0';
+import { Particles, EggTrail } from './trails.js?v=1.5.0';
+import { Net, cleanName } from './net.js?v=1.5.0';
+import { UI } from './ui.js?v=1.5.0';
+import { SFX } from './sfx.js?v=1.5.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -93,7 +93,7 @@ function plotOwner(k) {
 function refreshPlots() {
   for (let k = 0; k < D.PLOTS; k++) { const o = plotOwner(k); setPlot(W, k, o); syncPets(k, o.pets || []); }
 }
-const pk = p => p.b + ':' + p.i + ':' + p.r + ':' + D.sizeOf(p) + ':' + (p.a >= 0 ? p.a : -1);
+const pk = p => p.b + ':' + p.i + ':' + p.r + ':' + D.sizeOf(p) + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1);
 function syncPets(k, list) {
   const P = W.plots[k], have = P.petObjs;
   const need = {}; list.slice(0, 64).forEach(p => { const key = pk(p); need[key] = (need[key] || 0) + 1; });
@@ -104,14 +104,15 @@ function syncPets(k, list) {
   }
   for (const key of Object.keys(need)) {
     for (let n = cnt[key] || 0; n < need[key]; n++) {
-      const [b, i, r, sz, au] = key.split(':').map(Number);
-      const obj = M.makePet(au >= 0 ? { b, i, r, a: au } : { b, i, r });
+      const [b, i, r, sz, au, au2] = key.split(':').map(Number);
+      const pp = { b, i, r }; if (au >= 0) pp.a = au; if (au2 >= 0) pp.a2 = au2;
+      const obj = M.makePet(pp);
       obj.scale.setScalar(sz); obj.userData.sz = sz;
       const h = Math.max(0.3, P.half - 0.3 - 0.8 * sz);
       obj.position.set(P.q.pen.x + (Math.random() * 2 - 1) * h, obj.userData.hover, P.q.pen.z + (Math.random() * 2 - 1) * h);
       obj.rotation.y = Math.random() * 6.28;
       P.pets.add(obj);
-      have.push({ key, obj, p: { b, i, r, s: sz }, tx: obj.position.x, tz: obj.position.z, wait: Math.random() * 3, t: Math.random() * 10, inc: D.petIncome({ b, i, r, s: sz, a: au }) });
+      have.push({ key, obj, p: { b, i, r, s: sz }, tx: obj.position.x, tz: obj.position.z, wait: Math.random() * 3, t: Math.random() * 10, inc: D.petIncome({ ...pp, s: sz }) });
     }
   }
 }
@@ -603,9 +604,9 @@ function toScreen(v) { const p = v.clone().project(camera); return { x: (p.x + 1
 
 // ---------- серверы ----------
 let netTimer = 0, stTimer = 0, hbTimer = 0, plotTimer = 0;
-const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p.a + 1 : 0];
+const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p.a + 1 : 0, p.a2 >= 0 ? p.a2 + 1 : 0];
 // [b, i, r, размер×100, аура+1] → питомец
-const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; return p; };
+const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; const au2 = (a[5] | 0) - 1; if (au2 >= 0 && au2 < D.AURAS.length) p.a2 = au2; return p; };
 function packPets() { return S.pets.slice(0, 64).map(packPet); }
 function sendState() { net.send({ t: 'S', n: S.name, pl: me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
 function myServer() { return net.server; }
@@ -820,6 +821,61 @@ net.onReady = () => {
 };
 if (!DEMO) net.start(); // рекорды и подарки — даже если играешь один
 
+// ---------- обновление: вышла новая версия — в настройках кнопка «Обновить» ----------
+let newVer = null;
+const cmpVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) - (y[k] || 0); } return 0; };
+async function checkUpdate() {
+  try {
+    const r = await fetch('version.json?x=' + Date.now(), { cache: 'no-store' }); const j = await r.json();
+    if (j && j.version && cmpVer(j.version, D.VERSION) > 0 && newVer !== j.version) { newVer = j.version; ui.toast('Вышло обновление! Нажми шестерёнку → «Обновить»', null, '#7dffc6'); ui.update(); }
+  } catch (e) { }
+}
+setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+function doUpdate() { save(); location.replace(location.pathname + '?u=' + encodeURIComponent(newVer || Date.now())); }
+
+// ---------- подарки ----------
+// выдать подарок: монеты, улучшение, след, питомец (на ферму, а если места нет — в инвентарь/рюкзак)
+function giveGift(g) {
+  switch (g.t) {
+    case 'coins': S.coins += g.v; break;
+    case 'pen': if (S.pen < D.PEN_MAX) { S.pen++; refreshPlots(); sendState(); } else S.coins += 1e12; break;
+    case 'tm': if (S.tm < D.TM_MAX) { S.tm++; refreshPlots(); sendState(); } else S.coins += 1e12; break;
+    case 'trail': { if (!S.trails.includes(g.key)) { S.trails.push(g.key); S.trail = g.key; } else { const T = D.TRAILS.find(t => t.key === g.key); S.coins += T ? T.cost : 1e6; } break; }
+    case 'pet': case 'admin': {
+      const p = g.t === 'admin' ? { b: 24, i: -1, r: 4, s: 1, a: 9900 } : { ...g.p };
+      if (S.pets.length < D.penCap(S.pen)) { S.pets.push(p); syncPets(me.plot, S.pets); sendState(); } else addToInventory(p);
+      const k = D.petKey(p); S.found[k] = Math.max(S.found[k] || 0, p.r + 1);
+      if (!S.af || typeof S.af !== 'object') S.af = {};
+      if (p.a >= 0) S.af[p.a] = 1; if (p.a2 >= 0) S.af[p.a2] = 1;
+      break;
+    }
+  }
+  save(); ui.update();
+}
+// за дни игры: каждый новый день, когда заходишь, открывается следующий подарок (50 дней по кругу)
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+if (!S.days || typeof S.days !== 'object') S.days = { n: 0, last: '', got: 0 };
+function dayTick() { const t = todayStr(); if (S.days.last !== t) { S.days.last = t; S.days.n++; save(); } }
+dayTick(); setInterval(dayTick, 30000);
+const dailyReady = () => S.days.got < S.days.n;
+function claimDaily() {
+  if (!dailyReady()) return null;
+  const g = D.DAILY[S.days.got % D.DAILY.length]; S.days.got++;
+  giveGift(g); SFX.buy(); return g;
+}
+// за время игры: 5 подарков через 1, 3, 6, 10, 15 минут; собрал все — новый круг
+if (!S.pt || typeof S.pt !== 'object') S.pt = { t: 0, got: 0 };
+setInterval(() => { if (!document.hidden) S.pt.t += 1; }, 1000);
+const timeReady = () => S.pt.got < D.TIME_GIFTS.length && S.pt.t >= D.TIME_GIFTS[S.pt.got].sec;
+function claimTime() {
+  if (!timeReady()) return null;
+  const g = D.TIME_GIFTS[S.pt.got].g; S.pt.got++;
+  giveGift(g); SFX.buy();
+  if (S.pt.got >= D.TIME_GIFTS.length) { S.pt = { t: 0, got: 0 }; save(); setTimeout(() => ui.toast('Все 5 подарков собраны! Начинается новый круг'), 1400); }
+  return g;
+}
+
 // ---------- АФК: стоим на дорожке, телефон не гаснет ----------
 const afk = { on: false, lock: null, s0: 0, c0: 0, t0: 0 };
 async function wake() {
@@ -911,7 +967,7 @@ const G = {
   },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, jump, get afk() { return afk.on; },
+  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
 window.G = G; G.ui = ui;
