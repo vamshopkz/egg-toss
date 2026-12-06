@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.3.2';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.2';
-import { trailPreview } from './trails.js?v=1.3.2';
-import { SFX } from './sfx.js?v=1.3.2';
+import * as D from './data.js?v=1.3.3';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.3';
+import { trailPreview } from './trails.js?v=1.3.3';
+import { SFX } from './sfx.js?v=1.3.3';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -702,6 +702,13 @@ export class UI {
         b.append(r2);
         b.append(el('div', 'h4', 'Серверы'));
         const sb = el('button', 'btn blue', IC.right + '<span>Все серверы</span>'); sb.onclick = () => { SFX.click(); this.openServers(); }; b.append(sb);
+        // переход в другую игру
+        b.append(el('div', 'h4', 'Другие игры'));
+        const gc = el('div', 'gamecard');
+        gc.innerHTML = `<div class="gi">Ч</div><div class="gt"><b>Чубрик</b><span>3D-платформер: лобби, гардероб, магазин, свои миры и игроки онлайн. Твой Яйцеброс сохранится — вернуться можно кнопкой «Назад».</span></div>`;
+        const gb = el('button', 'btn orange', 'Перейти в Чубрик');
+        gb.onclick = () => { SFX.click(); G.goGame('chubrik'); gb.disabled = true; gb.textContent = 'Переходим…'; };
+        gc.append(gb); b.append(gc);
         b.append(el('div', 'h4', 'Звук'));
         const snd = el('button', 'btn ' + (S.sound ? '' : 'gray'), S.sound ? 'Звук включён' : 'Звук выключен');
         snd.onclick = () => { G.setSound(!S.sound); fill(); }; b.append(snd);

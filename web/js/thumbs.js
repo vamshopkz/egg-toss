@@ -1,7 +1,7 @@
 // Маленькие картинки для меню: питомцы, заборы, дорожки. Рисуются по очереди, чтобы не тормозило.
 import * as THREE from 'three';
-import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.3.2';
-import { BIOMES } from './data.js?v=1.3.2';
+import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.3.3';
+import { BIOMES } from './data.js?v=1.3.3';
 
 let R, S, cam, env;
 function init() {

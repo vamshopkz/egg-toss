@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.3.2';
-import * as M from './models.js?v=1.3.2';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.2';
-import { Particles, EggTrail } from './trails.js?v=1.3.2';
-import { Net, cleanName } from './net.js?v=1.3.2';
-import { UI } from './ui.js?v=1.3.2';
-import { SFX } from './sfx.js?v=1.3.2';
+import * as D from './data.js?v=1.3.3';
+import * as M from './models.js?v=1.3.3';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.3';
+import { Particles, EggTrail } from './trails.js?v=1.3.3';
+import { Net, cleanName } from './net.js?v=1.3.3';
+import { UI } from './ui.js?v=1.3.3';
+import { SFX } from './sfx.js?v=1.3.3';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -881,6 +881,13 @@ const G = {
   joinServer(k) { if (k !== -1) net.start(); joinServer(k); },
   serverName, publishServer, removeServer,
   setSound(v) { S.sound = v; SFX.enabled = v; save(); },
+  // перейти в другую игру (прогресс Яйцеброса сохраняется)
+  goGame(key) {
+    const url = { chubrik: 'https://vamshopkz.github.io/chubrik/' }[key]; if (!url) return;
+    save(); if (net.server !== null) net.send({ t: 'L' });
+    ui.toast('Переходим в Чубрик…', 'big', '#ffd23f');
+    setTimeout(() => { location.assign(url); }, 600);
+  },
   reset() { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,

@@ -352,3 +352,9 @@ button { font-family: inherit; cursor: pointer; }
 .acard .nm { font-weight: 900; font-size: 13px; }
 .acard .sub { font-weight: 800; font-size: 11px; color: #7a7f99; }
 .tabs .tab { font-size: 14px; padding: 8px 4px; }
+
+/* другие игры */
+.gamecard { display: flex; align-items: center; gap: 12px; background: #fff; border: 3px solid var(--panel-line); border-radius: 18px; padding: 10px 12px; flex-wrap: wrap; }
+.gamecard .gi { width: 54px; height: 54px; flex: none; border-radius: 16px; background: linear-gradient(135deg, #3fb34f, #3aa0e8); color: #fff; font-weight: 900; font-size: 30px; display: flex; align-items: center; justify-content: center; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.gamecard .gt { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 2px; }
+.gamecard .gt b { font-size: 18px; } .gamecard .gt span { font-weight: 800; font-size: 13px; color: #5a5f7a; }
