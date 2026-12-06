@@ -1,7 +1,7 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -451,6 +451,8 @@ export function rollAura(rnd = Math.random) {
   while (lo < hi) { const m = (lo + hi) >> 1; if (ACUM[m] < x) lo = m + 1; else hi = m; }
   return lo;
 }
+// даже если число больше 1000, аура выпадает не всегда — только в 3 случаях из 10
+export const AURA_CHANCE = 0.3;
 export const auraOf = p => (p && p.a >= 0 && p.a < AURAS.length) ? AURAS[p.a] : null;
 export const auraBonus = p => { const a = auraOf(p); return a ? a.bonus : 0; };
 

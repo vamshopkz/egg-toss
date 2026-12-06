@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.3.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.0';
-import { trailPreview } from './trails.js?v=1.3.0';
-import { SFX } from './sfx.js?v=1.3.0';
+import * as D from './data.js?v=1.3.1';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.1';
+import { trailPreview } from './trails.js?v=1.3.1';
+import { SFX } from './sfx.js?v=1.3.1';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -448,7 +448,7 @@ export class UI {
     const showAuras = () => {
       sel(t5); b.innerHTML = '';
       const af = S.af || {};
-      b.append(el('div', 'info', `Аура появляется, если при вылуплении число больше 1 000. Она добавляет деньги в секунду. Всего ${D.AURAS.length.toLocaleString('ru-RU')} аур: ${D.AURA_KINDS.length} видов по ${D.AURA_VARS} вариантов. Чем дороже аура, тем реже выпадает. Найдено: ${Object.keys(af).length}.`));
+      b.append(el('div', 'info', `Аура может появиться, только если при вылуплении число больше 1 000, и то не всегда — примерно в 3 случаях из 10. Она добавляет деньги в секунду. Всего ${D.AURAS.length.toLocaleString('ru-RU')} аур: ${D.AURA_KINDS.length} видов по ${D.AURA_VARS} вариантов. Чем дороже аура, тем реже выпадает. Найдено: ${Object.keys(af).length}.`));
       const grid = el('div', 'agrid');
       D.AURA_KINDS.forEach((K, kb) => {
         const a0 = D.AURAS[kb * D.AURA_VARS], a1 = D.AURAS[kb * D.AURA_VARS + D.AURA_VARS - 1];

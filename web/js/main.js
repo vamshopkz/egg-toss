@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.3.0';
-import * as M from './models.js?v=1.3.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.0';
-import { Particles, EggTrail } from './trails.js?v=1.3.0';
-import { Net, cleanName } from './net.js?v=1.3.0';
-import { UI } from './ui.js?v=1.3.0';
-import { SFX } from './sfx.js?v=1.3.0';
+import * as D from './data.js?v=1.3.1';
+import * as M from './models.js?v=1.3.1';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.1';
+import { Particles, EggTrail } from './trails.js?v=1.3.1';
+import { Net, cleanName } from './net.js?v=1.3.1';
+import { UI } from './ui.js?v=1.3.1';
+import { SFX } from './sfx.js?v=1.3.1';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -289,7 +289,7 @@ function landEgg() {
   const r = D.rarityOf(n);
   const final = r === 4 ? { b, i: -1, r: 4, s: sz } : { b, i, r, s: sz };
   // число больше 1000 — у питомца аура (одна из 10 000)
-  if (n > 1000) { const fa = Q.has('aura') ? Math.max(0, Math.min(D.AURAS.length - 1, +Q.get('aura') | 0)) : -1; final.a = fa >= 0 ? fa : D.rollAura(); }
+  if (n > 1000) { const fa = Q.has('aura') ? Math.max(0, Math.min(D.AURAS.length - 1, +Q.get('aura') | 0)) : -1; if (fa >= 0) final.a = fa; else if (Math.random() < D.AURA_CHANCE) final.a = D.rollAura(); }
   const nums = [0];
   for (let k = 1; k < 5; k++) nums.push(Math.max(nums[k - 1] + 1, Math.round(n * Math.pow(k / 5, 2.3) * (0.8 + Math.random() * 0.3))));
   nums.push(n);
