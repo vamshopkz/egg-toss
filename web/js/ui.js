@@ -1,9 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.7.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.7.0';
-import { trailPreview } from './trails.js?v=1.7.0';
-import { SFX } from './sfx.js?v=1.7.0';
-import { PRIZES, drawWheelFace } from './event.js?v=1.7.0';
+import * as D from './data.js?v=1.8.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.8.0';
+import { trailPreview } from './trails.js?v=1.8.0';
+import { SFX } from './sfx.js?v=1.8.0';
+import { PRIZES, drawWheelFace } from './event.js?v=1.8.0';
+import { openBook } from './book.js?v=1.8.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -28,6 +29,7 @@ export const IC = {
   moon: '<svg class="ic" viewBox="0 0 32 32"><path d="M21 4a12 12 0 1 0 7 19A10 10 0 0 1 21 4z" fill="#fff36b"/><circle cx="23" cy="9" r="1.6" fill="#fff"/><circle cx="27" cy="14" r="1.1" fill="#fff"/></svg>',
   trophy: '<svg class="ic" viewBox="0 0 32 32"><path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffcc33"/><path d="M9 7H4c0 5 3 7 5 7M23 7h5c0 5-3 7-5 7" stroke="#ffcc33" stroke-width="2.5" fill="none"/><rect x="14" y="17" width="4" height="6" fill="#e0a100"/><rect x="9" y="23" width="14" height="5" rx="2" fill="#e0a100"/></svg>',
   swap: '<svg class="ic" viewBox="0 0 32 32"><path d="M6 11h17M18 5l6 6-6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 21H9M14 15l-6 6 6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  book: '<svg class="ic" viewBox="0 0 32 32"><path d="M16 8C12 5 7 5 3 6.5V26c4-1.5 9-1.5 13 1.5z" fill="#fff"/><path d="M16 8c4-3 9-3 13-1.5V26c-4-1.5-9-1.5-13 1.5z" fill="#fff4dc"/><path d="M16 8v19.5" stroke="#9a5a24" stroke-width="1.8"/><path d="M6 11.5c2.5-.7 5-.6 7 .3M6 15.5c2.5-.7 5-.6 7 .3M6 19.5c2.5-.7 5-.6 7 .3" stroke="#d9a46a" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M22.5 10.6l1.4 2.8 3 .4-2.2 2.1.5 3-2.7-1.4-2.7 1.4.5-3-2.2-2.1 3-.4z" fill="#ffd23f" stroke="#e0a100" stroke-width=".9" stroke-linejoin="round"/></svg>',
   globe: '<svg class="ic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#fff" stroke-width="3"/><ellipse cx="16" cy="16" rx="6" ry="13" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M3 16h26M6 9h20M6 23h20" stroke="#fff" stroke-width="2.5"/></svg>',
 };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
@@ -54,7 +56,10 @@ export class UI {
     const bPets = el('button', 'btn orange rbtn', IC.face); bPets.title = 'Мои питомцы'; bPets.onclick = () => { SFX.click(); this.openPets(); };
     const bSet = el('button', 'btn gray rbtn', IC.gear); bSet.title = 'Настройки'; bSet.onclick = () => { SFX.click(); this.openSettings(); };
     const bSrv = el('button', 'btn blue rbtn', IC.right); bSrv.title = 'Серверы'; bSrv.onclick = () => { SFX.click(); this.openServers(); };
-    this.tr.append(bSrv, bPets, bSet);
+    // книга питомцев: все питомцы каждого яйца в 4 видах с названиями
+    const bBook = el('button', 'btn brown rbtn' + (G.S.bookSeen ? '' : ' can'), IC.book); bBook.title = 'Книга питомцев'; bBook.onclick = () => { SFX.click(); openBook(this); };
+    this.bookBtn = bBook;
+    this.tr.append(bBook, bSrv, bPets, bSet);
     // подарки: за дни игры и за время игры (телефон)
     this.giftCol = el('div', 'hud hud-gifts');
     this.giftBtn = el('button', 'btn pink rbtn gbtn', IC.gift + '<b class="dot">!</b>'); this.giftBtn.title = 'Подарки за дни';

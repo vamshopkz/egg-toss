@@ -67,6 +67,8 @@ export const SFX = {
   // колесо фортуны падает с неба
   boom() { this.noiseF(1.4, 0.45, 'lowpass', 220); this.tone(48, 1.2, 'sine', 0.45, 0.4); this.noiseF(0.5, 0.2, 'bandpass', 1200, 0.05); },
   fall() { this.tone(1400, 1.6, 'sine', 0.06, 0.15); this.noiseF(1.6, 0.12, 'bandpass', 900, 0, 0.5); },
+  // перелистнуть страницу книги — шорох бумаги
+  page() { this.noiseF(0.28, 0.16, 'bandpass', 2600, 0, 0.6); this.noiseF(0.18, 0.1, 'highpass', 4200, 0.08); },
   wheelTick() { this.tone(1800, 0.03, 'square', 0.05); },
   wheelWin(big) { const n = big ? 9 : 5; for (let i = 0; i < n; i++) this.tone(523 * Math.pow(1.122, i), 0.22, 'triangle', 0.13, 0, i * 0.07); if (big) this.choir(1.2); },
   // фон: потрескивание огня или вой ветра

@@ -1,10 +1,10 @@
 // Глобальные вайпы: огненный (магма) и снежный (лёд), колесо фортуны с неба.
 // Прогресс НЕ стирается: меняется только вид мира, питомцы остаются такими же.
 import * as THREE from 'three';
-import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.7.0';
-import { setSkyTheme } from './world.js?v=1.7.0';
-import { textSprite, RB } from './models.js?v=1.7.0';
-import { SFX } from './sfx.js?v=1.7.0';
+import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.8.0';
+import { setSkyTheme } from './world.js?v=1.8.0';
+import { textSprite, RB } from './models.js?v=1.8.0';
+import { SFX } from './sfx.js?v=1.8.0';
 
 // ---------- расписание (время Алматы, UTC+5) ----------
 // 7–17 декабря каждый день и 27 декабря: 17:30–18:30 огненный, 18:30–19:30 снежный

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Плакаты питомцев</title>
+<style>html,body{margin:0;background:#eaf6ff}</style>
+<script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js"}}</script>
+</head><body>
+<script type="module">
+// Временная страница (не публикуется): плакаты «все питомцы с названиями» — по яйцу на картинку,
+// в каждом яйце 4 вида: обычные, изумрудные, золотые, алмазные. window.poster(b) / window.cover() → JPEG (dataURL)
+import * as THREE from 'three';
+import * as M from './js/models.js?v=1.7.0';
+import * as D from './js/data.js?v=1.7.0';
+import { eggIcon } from './js/thumbs.js?v=1.7.0';
+
+const RS = 320; // рисуем крупно, потом уменьшаем — так ровнее края
+const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+R.setPixelRatio(1); R.setSize(RS, RS); R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 0.95;
+R.setClearColor(0x000000, 0);
+const S = new THREE.Scene();
+const es = new THREE.Scene(); es.background = new THREE.Color('#bfe6ff');
+const bx = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff' })); bx.position.set(4, 5, 6); bx.lookAt(0, 0, 0); es.add(bx);
+S.environment = new THREE.PMREMGenerator(R).fromScene(es, 0.04).texture;
+S.add(new THREE.HemisphereLight('#e8f6ff', '#8a9a6a', 1.1));
+const sun = new THREE.DirectionalLight('#fff4e0', 2); sun.position.set(3, 6, 5); S.add(sun);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+M.PET_T.value = 0; // глазки открыты
+
+function shot(p) {
+  const g = M.makePet(p); g.rotation.y = 0.5; g.position.y = g.userData.hover;
+  const h = g.userData.h + g.userData.hover;
+  cam.position.set(0, h * 0.85 + 0.3, 2.6 + h * 0.6); cam.lookAt(0, h * 0.45, 0);
+  R.clear(); S.add(g); R.render(S, cam); S.remove(g);
+  return R.domElement;
+}
+
+const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", system-ui, sans-serif';
+const SEC = [
+  { t: 'Обычные', m: '', bg: '#f4f9ff', card: '#ffffff', line: '#c8ddf0', head: '#3d6a94' },
+  { t: 'Изумрудные', m: 'доход ×3', bg: '#e2f8ec', card: '#f3fff8', line: '#2ee59d', head: '#0f9a63' },
+  { t: 'Золотые', m: 'доход ×10', bg: '#fff3cf', card: '#fffaea', line: '#ffcc33', head: '#b07a00' },
+  { t: 'Алмазные', m: 'доход ×40', bg: '#dcf6ff', card: '#f1fcff', line: '#5ad6ff', head: '#1386b3' },
+];
+function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+// разбить название на строки по ширине
+function lines(x, s, w, size) {
+  x.font = `bold ${size}px ${FONT}`;
+  const out = []; let cur = '';
+  for (const word of s.split(' ')) {
+    const t = cur ? cur + ' ' + word : word;
+    if (x.measureText(t).width <= w || !cur) cur = t; else { out.push(cur); cur = word; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+function label(x, s, cx, y, w, maxLines = 3) {
+  let size = 16, L = lines(x, s, w, size);
+  while ((L.length > maxLines || L.some(l => x.measureText(l).width > w)) && size > 11) { size--; L = lines(x, s, w, size); }
+  x.fillStyle = '#17324d'; x.textAlign = 'center'; x.textBaseline = 'top';
+  L.forEach((l, k) => x.fillText(l, cx, y + k * (size + 2)));
+}
+function card(x, X, Y, w, h, sec, p) {
+  x.save(); x.shadowColor = 'rgba(30,70,110,.16)'; x.shadowBlur = 8; x.shadowOffsetY = 3;
+  rr(x, X, Y, w, h, 16); x.fillStyle = sec.card; x.fill(); x.restore();
+  rr(x, X + 1, Y + 1, w - 2, h - 2, 15); x.lineWidth = 2.5; x.strokeStyle = sec.line; x.stroke();
+  const T = w - 8;
+  x.drawImage(shot(p), X + 4, Y + 2, T, T);
+  label(x, D.petName(p), X + w / 2, Y + T + 2, w - 12);
+}
+
+const COLS = 14, CW = 168, CH = 232, GAP = 8, PAD = 28;
+const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
+
+window.poster = function (b) {
+  const B = D.BIOMES[b], rows = Math.ceil(D.PETS_PER_EGG / COLS);
+  const HEAD = 190, SH = 64, SECH = SH + rows * CH + (rows - 1) * GAP + 22;
+  const H = HEAD + SEC.length * SECH + 50;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#eaf6ff'; x.fillRect(0, 0, W, H);
+  // шапка в цветах яйца
+  const c1 = B.egg[0], c2 = B.egg[1] === 'rainbow' ? '#ff7bd6' : B.egg[1];
+  const hg = x.createLinearGradient(0, 0, W, 0); hg.addColorStop(0, c2); hg.addColorStop(1, c1);
+  x.fillStyle = hg; x.fillRect(0, 0, W, HEAD - 20);
+  if (B.egg[1] === 'rainbow') { const rg = x.createLinearGradient(0, 0, W, 0); ['#ff5a5a', '#ffb02e', '#ffe14d', '#5ee06b', '#4aa8ff', '#b07bff'].forEach((c, k, a) => rg.addColorStop(k / (a.length - 1), c)); x.fillStyle = rg; x.globalAlpha = 0.55; x.fillRect(0, 0, W, HEAD - 20); x.globalAlpha = 1; }
+  x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, HEAD - 34, W, 14);
+  const ic = eggIcon(b, 104, 134);
+  x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 14; x.shadowOffsetY = 5; x.drawImage(ic, PAD + 6, 16); x.restore();
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  x.font = `bold 64px ${FONT}`; x.lineWidth = 9; x.strokeStyle = 'rgba(10,25,45,.75)'; x.lineJoin = 'round';
+  const title = B.name + ' яйцо';
+  x.strokeText(title, PAD + 140, 92); x.fillStyle = '#ffffff'; x.fillText(title, PAD + 140, 92);
+  x.font = `bold 30px ${FONT}`; x.lineWidth = 6;
+  const sub = (B.h ? 'Выпадает с высоты ' + D.fmtH(B.h) : 'Выпадает с самого начала') + '  ·  ' + D.PETS_PER_EGG + ' питомца, у каждого 4 вида';
+  x.strokeText(sub, PAD + 142, 140); x.fillStyle = '#fff6c8'; x.fillText(sub, PAD + 142, 140);
+  x.font = `bold 26px ${FONT}`; x.textAlign = 'right';
+  x.strokeText('Яйцеброс', W - PAD - 6, 52); x.fillStyle = '#ffffff'; x.fillText('Яйцеброс', W - PAD - 6, 52);
+  // 4 раздела
+  SEC.forEach((sec, r) => {
+    const Y0 = HEAD + r * SECH;
+    rr(x, PAD - 14, Y0 - 6, W - 2 * PAD + 28, SECH - 10, 26); x.fillStyle = sec.bg; x.fill();
+    x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    x.font = `bold 38px ${FONT}`; x.fillStyle = sec.head; x.fillText(sec.t, PAD + 6, Y0 + 42);
+    if (sec.m) { const w0 = x.measureText(sec.t).width; x.font = `bold 26px ${FONT}`; x.fillStyle = sec.head; x.globalAlpha = 0.8; x.fillText('  ' + sec.m, PAD + 6 + w0, Y0 + 42); x.globalAlpha = 1; }
+    for (let i = 0; i < D.PETS_PER_EGG; i++) {
+      const c = i % COLS, rw = Math.floor(i / COLS);
+      card(x, PAD + c * (CW + GAP), Y0 + SH + rw * (CH + GAP), CW, CH, sec, { b, i, r, s: 1 });
+    }
+  });
+  x.textAlign = 'center'; x.font = `bold 20px ${FONT}`; x.fillStyle = '#6b8aa8';
+  x.fillText('Слева — те, что выпадают часто, справа — самые редкие (легенды)', W / 2, H - 20);
+  return cv.toDataURL('image/jpeg', 0.9);
+};
+
+window.cover = function () {
+  const H = 1960;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#6fc3ff'); bg.addColorStop(0.45, '#bfe6ff'); bg.addColorStop(1, '#eaf6ff');
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
+  x.font = `bold 96px ${FONT}`; x.lineWidth = 12; x.strokeStyle = '#17324d';
+  x.strokeText('Все питомцы Яйцеброса', W / 2, 130); x.fillStyle = '#ffe14d'; x.fillText('Все питомцы Яйцеброса', W / 2, 130);
+  x.font = `bold 38px ${FONT}`; x.lineWidth = 7;
+  const s2 = D.BIOMES.length + ' яиц  ·  ' + D.BIOMES.length * D.PETS_PER_EGG + ' питомцев  ·  у каждого 4 вида  ·  и один Админ Пэт';
+  x.strokeText(s2, W / 2, 196); x.fillStyle = '#ffffff'; x.fillText(s2, W / 2, 196);
+  // Админ Пэт крупно
+  const ax = W / 2, ay = 230;
+  const glow = x.createRadialGradient(ax, ay + 230, 20, ax, ay + 230, 300); glow.addColorStop(0, 'rgba(255,120,255,.55)'); glow.addColorStop(1, 'rgba(255,120,255,0)');
+  x.fillStyle = glow; x.fillRect(ax - 320, ay - 60, 640, 600);
+  x.drawImage(shot({ b: 0, i: -1, r: 4, s: 1 }), ax - 230, ay, 460, 460);
+  x.font = `bold 54px ${FONT}`; x.lineWidth = 9; x.strokeStyle = '#5a0a5a';
+  x.strokeText('Админ Пэт', ax, ay + 500); x.fillStyle = '#ff9dff'; x.fillText('Админ Пэт', ax, ay + 500);
+  x.font = `bold 28px ${FONT}`; x.fillStyle = '#5a2a6a'; x.fillText('самый редкий — 300 миллионов монет в секунду', ax, ay + 545);
+  // как отличить виды — на примере первого питомца
+  const Y1 = 840;
+  x.font = `bold 44px ${FONT}`; x.fillStyle = '#17324d'; x.fillText('Каждый питомец бывает 4 видов', W / 2, Y1);
+  const ex = [0, 4, 0, 0].map((b, k) => ({ b: 0, i: 0, r: k, s: 1 }));
+  const EW = 300, eg = 40, ex0 = W / 2 - (4 * EW + 3 * eg) / 2;
+  ex.forEach((p, k) => {
+    const X = ex0 + k * (EW + eg), Y = Y1 + 30, sec = SEC[k];
+    rr(x, X, Y, EW, 360, 26); x.fillStyle = sec.bg; x.fill(); x.lineWidth = 4; x.strokeStyle = sec.line; x.stroke();
+    x.drawImage(shot(p), X + 20, Y + 10, EW - 40, EW - 40);
+    x.font = `bold 34px ${FONT}`; x.fillStyle = sec.head; x.fillText(sec.t.replace(/ые$/, 'ый'), X + EW / 2, Y + 302);
+    x.font = `bold 24px ${FONT}`; x.fillStyle = '#4a6a88'; x.fillText(sec.m || 'доход ×1', X + EW / 2, Y + 338);
+  });
+  // все яйца по высоте
+  const Y2 = 1320;
+  x.font = `bold 44px ${FONT}`; x.fillStyle = '#17324d'; x.fillText('Яйца — от низкого броска к самому высокому', W / 2, Y2);
+  const n = D.BIOME_ORDER.length, perRow = 15, EWc = (W - 2 * PAD) / perRow;
+  D.BIOME_ORDER.forEach((b, k) => {
+    const c = k % perRow, r = Math.floor(k / perRow), X = PAD + c * EWc, Y = Y2 + 30 + r * 290;
+    const B = D.BIOMES[b];
+    x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = 8; x.shadowOffsetY = 3; x.drawImage(eggIcon(b, 110, 142), X + EWc / 2 - 55, Y + 6); x.restore();
+    x.font = `bold 22px ${FONT}`; x.fillStyle = '#17324d'; x.fillText(B.name, X + EWc / 2, Y + 182);
+    x.font = `bold 20px ${FONT}`; x.fillStyle = '#4a6a88'; x.fillText(D.fmtH(B.h), X + EWc / 2, Y + 208);
+    x.font = `bold 18px ${FONT}`; x.fillStyle = '#7b93ab'; x.fillText('стр. ' + (k + 2), X + EWc / 2, Y + 232);
+  });
+  return cv.toDataURL('image/jpeg', 0.9);
+};
+
+// ---- картинки для «Книги питомцев» в игре: по яйцу лист 14×12 (42 питомца × 4 вида), номер = вид*42 + питомец ----
+const ST = 144, SC = 14;
+window.sprite = function (b) {
+  const n = D.PETS_PER_EGG * 4, rows = Math.ceil(n / SC);
+  const cv = document.createElement('canvas'); cv.width = SC * ST; cv.height = rows * ST;
+  const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high';
+  for (let r = 0; r < 4; r++) for (let i = 0; i < D.PETS_PER_EGG; i++) {
+    const k = r * D.PETS_PER_EGG + i;
+    x.drawImage(shot({ b, i, r, s: 1 }), (k % SC) * ST, Math.floor(k / SC) * ST, ST, ST);
+  }
+  return cv.toDataURL('image/webp', 0.84);
+};
+window.adminImg = function () {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 320;
+  cv.getContext('2d').drawImage(shot({ b: 0, i: -1, r: 4, s: 1 }), 0, 0, 320, 320);
+  return cv.toDataURL('image/webp', 0.88);
+};
+window.bookList = () => 'data:application/json;base64,' + btoa(JSON.stringify({ cols: SC, eggs: D.BIOMES.map(B => B.list.join(',')) }));
+window.__ready = true;
+</script>
+</body></html>

@@ -32,7 +32,7 @@ try {
   for (const s of plan.steps) {
     if (s.go) { await send('Page.navigate', { url: s.go }); await sleep(1500); }
     if (s.wait) await sleep(s.wait);
-    if (s.js) { const r = await send('Runtime.evaluate', { expression: s.js, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) console.log('[js ошибка]', r.exceptionDetails.exception?.description); else if (r.result && r.result.value !== undefined && s.print) console.log('[js]', JSON.stringify(r.result.value)); }
+    if (s.js) { const r = await send('Runtime.evaluate', { expression: s.js, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) console.log('[js ошибка]', r.exceptionDetails.exception?.description); else if (r.result && r.result.value !== undefined && s.print) console.log('[js]', JSON.stringify(r.result.value)); if (s.save && r.result && typeof r.result.value === 'string' && r.result.value.startsWith('data:')) { writeFileSync(s.save, Buffer.from(r.result.value.split(',')[1], 'base64')); console.log('файл', s.save); } }
     if (s.until) { for (let k = 0; k < (s.max || 120); k++) { const r = await send('Runtime.evaluate', { expression: s.until, returnByValue: true }); if (r.result && r.result.value) break; await sleep(250); } }
     if (s.shot) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(s.shot, Buffer.from(r.data, 'base64')); console.log('снимок', s.shot); }
   }
