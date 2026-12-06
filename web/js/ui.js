@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.5.1';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.5.1';
-import { trailPreview } from './trails.js?v=1.5.1';
-import { SFX } from './sfx.js?v=1.5.1';
+import * as D from './data.js?v=1.6.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.6.0';
+import { trailPreview } from './trails.js?v=1.6.0';
+import { SFX } from './sfx.js?v=1.6.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -18,6 +18,7 @@ export const IC = {
   gear: `<svg class="ic" viewBox="0 0 32 32"><g fill="#fff">${teeth}<circle cx="16" cy="16" r="10"/></g><circle cx="16" cy="16" r="4.5" fill="#5f6778"/></svg>`,
   x: '<svg class="ic" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>',
   star: '<svg class="ic" viewBox="0 0 32 32"><path d="M16 2.5l4.1 8.6 9.4 1.2-6.9 6.5 1.8 9.3L16 23.6l-8.4 4.5 1.8-9.3-6.9-6.5 9.4-1.2z" fill="#ffd23f" stroke="#e0a100" stroke-width="2" stroke-linejoin="round"/></svg>',
+  fuse: '<svg class="ic" viewBox="0 0 32 32"><circle cx="7" cy="8" r="4.6" fill="#fff"/><circle cx="7" cy="24" r="4.6" fill="#fff"/><path d="M11.5 10.5l5 4M11.5 21.5l5-4" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><path d="M23.5 7.5l2.4 5 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z" fill="#fff"/></svg>',
   shop: '<svg class="ic" viewBox="0 0 32 32"><path d="M4 12h24v16H4z" fill="#fff"/><path d="M3 5h26l-2 8H5z" fill="#ff4a7a"/><path d="M9 5l-1 8M16 5v8M23 5l1 8" stroke="#fff" stroke-width="2.5"/><rect x="13" y="18" width="6" height="10" fill="#c42a55"/></svg>',
   right: '<svg class="ic" viewBox="0 0 32 32"><path d="M5 16h19M16 7l9 9-9 9" stroke="#fff" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gift: '<svg class="ic" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="15" rx="2" fill="#fff"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#fff"/><rect x="14.5" y="9" width="3" height="19" fill="#ff4a7a"/><path d="M16 9c-2-6-9-6-8-2s6 2 8 2zM16 9c2-6 9-6 8-2s-6 2-8 2z" fill="#ffd23f" stroke="#e0a100" stroke-width="1.2"/></svg>',
@@ -201,6 +202,7 @@ export class UI {
     if (key === this.ctxKey) return;
     this.ctxKey = key;
     if (key === 'sell') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Продать питомцев</span>'; }
+    else if (key === 'fuse') { this.ctxBtn.className = 'btn purple ctx on'; this.ctxBtn.innerHTML = IC.fuse + '<span>Объединить питомцев</span>'; }
     else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
   }
   // ---------- клетки инвентаря ----------
@@ -582,6 +584,98 @@ export class UI {
           this.toast(got ? `Продано за ${D.fmt(got)} монет!` : 'Обычных питомцев нет'); fill();
         };
         if (S.inv.some(p => p.r === 0)) b.append(all);
+      };
+      fill();
+    });
+  }
+
+  // ---------- автомат слияния ----------
+  // кладём 2–5 питомцев: первый — главный, остальные вливаются в него
+  openFuse() {
+    const G = this.G, S = G.S;
+    const L = w => w === 'inv' ? S.inv : w === 'bag' ? S.bag : S.pets;
+    const WN = { inv: 'Инвентарь', bag: 'Рюкзак', pen: 'Ферма' };
+    let n = this.fuseN || 2, sel = [], src = S.inv.length ? 'inv' : S.bag.length ? 'bag' : 'pen', sure = false, made = null;
+    this.open('Автомат слияния', 'purple', b => {
+      const fill = () => {
+        b.innerHTML = ''; sure = false;
+        sel = sel.filter(x => L(x.w).includes(x.p));
+        if (made) { // только что объединили — показываем, кто получился
+          const box = el('div', 'fz-done r' + made.pet.r);
+          const img = el('img'); petThumb(made.pet, img);
+          box.append(el('div', 'big', 'Готово!'), img, el('div', 'nm', esc(D.petName(made.pet))), el('div', 'inc', '+' + D.fmt(D.petIncome(made.pet)) + '/с'), el('div', 'sub', 'Питомец ' + (made.where === 'pen' ? 'на ферме' : made.where === 'inv' ? 'в инвентаре' : 'в рюкзаке')));
+          const again = el('button', 'btn purple', 'Объединить ещё'); again.onclick = () => { SFX.click(); made = null; fill(); };
+          box.append(again); b.append(box); return;
+        }
+        b.append(el('div', 'info', 'Положи питомцев в автомат — они объединятся в одного. Останется первый (главный), а его доход станет как у всех вместе. За 3 питомца ещё +10 %, за 4 — +25 %, за 5 — +50 %, и питомец станет редче!'));
+        // сколько питомцев: 2–5
+        const cnt = el('div', 'fz-cnt'); cnt.append(el('span', '', 'Сколько питомцев:'));
+        for (let k = D.FUSE_MIN; k <= D.FUSE_MAX; k++) {
+          const t = el('button', 'tab' + (k === n ? ' on' : ''), String(k));
+          t.onclick = () => { SFX.click(); n = this.fuseN = k; sel = sel.slice(0, n); fill(); };
+          cnt.append(t);
+        }
+        b.append(cnt);
+        // места в автомате
+        const slots = el('div', 'fz-slots');
+        for (let k = 0; k < n; k++) {
+          const x = sel[k], c = el('div', 'fz-slot' + (x ? ' full r' + x.p.r : '') + (k === 0 ? ' main' : ''));
+          c.append(el('div', 'tag', k === 0 ? 'Главный' : String(k + 1)));
+          if (x) {
+            const img = el('img'); petThumb(x.p, img);
+            c.append(img, el('div', 'nm', esc(D.petName(x.p))), el('div', 'inc', '+' + D.fmt(D.petIncome(x.p)) + '/с'));
+            c.onclick = () => { SFX.click(); sel.splice(k, 1); fill(); };
+          } else c.append(el('div', 'plus', '+'), el('div', 'sub', k === 0 ? 'Выбери главного' : 'Пусто'));
+          slots.append(c);
+          if (k < n - 1) slots.append(el('div', 'fz-op', '+'));
+        }
+        b.append(slots);
+        // что получится
+        if (sel.length === n) {
+          const np = D.fusePets(sel.map(x => x.p));
+          const res = el('div', 'fz-res r' + np.r); const img = el('img'); petThumb(np, img);
+          const t = el('div', 't');
+          t.append(el('div', 'sub', 'Получится:'), el('div', 'nm', esc(D.petName(np))), el('div', 'inc', '+' + D.fmt(D.petIncome(np)) + '/с' + (D.FUSE_BONUS[n] ? ` (бонус +${Math.round(D.FUSE_BONUS[n] * 100)} %)` : '')));
+          if (np.r > sel[0].p.r) t.append(el('div', 'up', 'Стал ' + D.RARITY[np.r].name[0].toLowerCase() + '!'));
+          res.append(img, t); b.append(res);
+        }
+        const go = el('button', 'btn purple fz-go', sel.length === n ? IC.fuse + 'Объединить!' : `Положи ещё ${n - sel.length}`);
+        go.disabled = sel.length !== n;
+        go.onclick = () => {
+          const rare = sel.slice(1).some(x => x.p.r >= 2);
+          if (rare && !sure) { sure = true; go.innerHTML = 'Точно? Они исчезнут, останется главный'; return; }
+          const r = G.fuse(sel.map(x => ({ w: x.w, i: L(x.w).indexOf(x.p) })));
+          if (!r || r.err) { this.toast(r ? r.err : 'Не получилось'); sel = []; fill(); return; }
+          SFX.buy(); SFX.rare(Math.min(4, r.pet.r)); this.toast('Объединено! ' + D.petName(r.pet), 'big', '#ff7bff');
+          made = r; sel = []; fill();
+        };
+        b.append(go);
+        // откуда брать питомцев
+        const tabs = el('div', 'fz-src');
+        for (const w of ['inv', 'bag', 'pen']) {
+          const t = el('button', 'tab' + (w === src ? ' on' : ''), `${WN[w]} (${L(w).length})`);
+          t.onclick = () => { SFX.click(); src = w; fill(); };
+          tabs.append(t);
+        }
+        b.append(tabs);
+        const list = L(src).map((p, i) => ({ p, i })).sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p)).slice(0, 200);
+        if (!list.length) { b.append(el('div', 'info', src === 'inv' ? 'Инвентарь пустой.' : src === 'bag' ? 'Рюкзак пустой.' : 'На ферме нет питомцев.')); return; }
+        const grid = el('div', 'grid');
+        for (const { p } of list) {
+          const k = sel.findIndex(x => x.p === p);
+          const c = el('div', 'pcard r' + p.r + (k >= 0 ? ' on' : '')); const img = el('img'); petThumb(p, img);
+          c.append(img, el('div', 'nm', esc(D.petName(p))), el('div', 'inc', '+' + D.fmt(D.petIncome(p)) + '/с'));
+          if (k >= 0) c.append(el('div', 'tag', k === 0 ? 'Главный' : String(k + 1)));
+          c.onclick = () => {
+            SFX.click();
+            if (k >= 0) { sel.splice(k, 1); fill(); return; }
+            if (sel.length >= n) { this.toast('Все места заняты. Нажми на питомца в автомате, чтобы убрать его'); return; }
+            sel.push({ w: src, p }); fill();
+          };
+          grid.append(c);
+        }
+        b.append(grid);
+        if (L(src).length > 200) b.append(el('div', 'info', 'Показаны 200 самых сильных.'));
       };
       fill();
     });

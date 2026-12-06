@@ -1,7 +1,7 @@
 // Маленькие картинки для меню: питомцы, заборы, дорожки. Рисуются по очереди, чтобы не тормозило.
 import * as THREE from 'three';
-import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.5.1';
-import { BIOMES } from './data.js?v=1.5.1';
+import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.6.0';
+import { BIOMES } from './data.js?v=1.6.0';
 
 let R, S, cam, env;
 function init() {
@@ -41,9 +41,10 @@ function lazy(key, make, img) {
   pump();
 }
 export function petThumb(p, img) {
-  lazy('p' + p.b + ':' + p.i + ':' + p.r + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1), () => {
+  lazy('p' + p.b + ':' + p.i + ':' + p.r + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1) + ':' + (p.fu || 1), () => {
     const g = makePet(p); g.rotation.y = 0.5;
-    const h = g.userData.h + g.userData.hover;
+    if (g.userData.fuse) g.userData.fuse.rotation.x = 0.55; // звёзды наклоняем, чтобы на картинке было видно
+    const h = g.userData.h + g.userData.hover + (p.fu > 1 ? 0.35 : 0); // над слитым питомцем — звёзды
     g.position.y = g.userData.hover;
     return snap(g, 200, 200, () => { cam.position.set(0, h * 0.85 + 0.3, 2.6 + h * 0.6); cam.lookAt(0, h * 0.45, 0); });
   }, img);

@@ -1,7 +1,7 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.6.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -495,15 +495,33 @@ export function giftText(g) {
 }
 
 export function petIncome(p) {
-  if (p.i < 0) return ADMIN_INCOME + auraBonus(p);
+  const f = p.f || 0; // прибавка от автомата слияния
+  if (p.i < 0) return Math.max(1, ADMIN_INCOME + auraBonus(p) + f);
   const i = p.i;
-  return Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult + auraBonus(p);
+  return Math.max(1, Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult + auraBonus(p) + f);
+}
+// ---------- автомат слияния ----------
+// кладёшь 2–5 питомцев, остаётся первый: его доход = доход всех вместе.
+// за 3, 4, 5 питомцев — ещё прибавка, и первый становится редче (обычный → изумрудный → золотой → алмазный)
+export const FUSE_MIN = 2, FUSE_MAX = 5;
+export const FUSE_BONUS = [0, 0, 0, 0.1, 0.25, 0.5]; // по числу питомцев
+export function fusePets(list) {
+  const first = list[0], n = list.length;
+  const total = Math.round(list.reduce((s, p) => s + petIncome(p), 0) * (1 + (FUSE_BONUS[n] || 0)));
+  const np = { ...first }; delete np.f;
+  if (n >= 3 && np.i >= 0 && np.r < 3) np.r++;
+  np.fu = list.reduce((s, p) => s + (p.fu || 1), 0); // сколько питомцев внутри (звёзды)
+  np.f = total - petIncome(np);
+  return np;
 }
 export const ADMIN_I = -1;
 // за сколько продать в ларьке: доход за 2 минуты
 export const sellPrice = p => Math.max(5, Math.round(petIncome(p) * 120));
 export const INV_SLOTS = 7; // клеток в инвентаре, остальное — в рюкзак
 export function petName(p) {
+  return petName0(p) + (p.fu > 1 ? ' ★' + p.fu : '');
+}
+function petName0(p) {
   if (p.i < 0) return 'Админ Пэт';
   const sp = SPECIES[BIOMES[p.b].list[p.i]], g = sp.g;
   const r = p.r > 0 ? RARITY[p.r].name[g] + ' ' : '';

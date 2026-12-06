@@ -1,11 +1,11 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.5.1';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.5.1';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.6.0';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.6.0';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
-// посередине карты — таблица рекордов, по бокам — два ларька
-export const STALLS = [{ key: 'trail', x: -20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 20, z: -1.5, w: 4.4, d: 3.4 }];
+// посередине карты — таблица рекордов, по бокам — ларьки; справа за ларьком продажи — автомат слияния
+export const STALLS = [{ key: 'trail', x: -20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'fuse', x: 30, z: -1.5, w: 4.4, d: 3.4 }];
 // три таблицы рекордов: бросок, деньги, сила
 // таблицы стоят полукругом и смотрят в одну точку (центр полукруга)
 export const ARC = { x: 0, z: 7, r: 10, a: 1.0 };

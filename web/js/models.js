@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.5.1';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.6.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -632,7 +632,23 @@ export function makePet(p, own = false) {
   g.userData = { mesh, h: G.h, hover: G.hover };
   if (p.a >= 0) addAura(g, p.a);
   if (p.a2 >= 0) addAura(g, p.a2, true); // двойная аура — второе кольцо пошире
+  if (p.fu > 1) addFuse(g, p.fu);
   return g;
+}
+// ---------- звёзды над питомцем из автомата слияния: сколько питомцев внутри ----------
+const fuseSet = new Set(), fuseGeo = new Map();
+const fuseMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+function addFuse(g, fu) {
+  const h = Math.max(0.6, g.userData.h || 1), n = Math.min(10, fu), key = n + '|' + h.toFixed(2);
+  if (!fuseGeo.has(key)) {
+    const P = new Parts(), R = 0.22 + n * 0.035;
+    for (let k = 0; k < n; k++) { const t = k / n * PI * 2; P.star(n >= 5 ? RB[k % 7] : '#ffd23f', [Math.cos(t) * R, 0, Math.sin(t) * R], 0.11, [0, -t + PI / 2, 0]); }
+    P.tor(n >= 5 ? '#ff7bff' : '#ffcc33', [0, -0.02, 0], R, 0.018, [PI / 2, 0, 0], PI * 2, 32);
+    fuseGeo.set(key, P.build((r, nn, o) => o.set(r)));
+  }
+  const m = new THREE.Mesh(fuseGeo.get(key), [fuseMat, fuseMat, fuseMat]);
+  m.position.y = h + 0.28; m.userData = { t: Math.random() * 6, y: h + 0.28 };
+  g.add(m); g.userData.fuse = m; fuseSet.add(m);
 }
 
 // ---------- ауры вокруг питомца ----------
@@ -692,6 +708,10 @@ export function updateAuras(dt, time) {
     const M = auraMats[k];
     M.beam.opacity = 0.13 + Math.sin(time * 2.5 + +k) * 0.05;
     if (AURAS[+k].rb) { M.ring.color.setHSL((time * 0.25) % 1, 1, 0.6); M.beam.color.setHSL((time * 0.25 + 0.3) % 1, 1, 0.55); }
+  }
+  for (const x of fuseSet) {
+    if (!inScene(x)) { fuseSet.delete(x); continue; }
+    const u = x.userData; u.t += dt; x.rotation.y += dt * 1.6; x.position.y = u.y + Math.sin(u.t * 2.2) * 0.05;
   }
   for (const x of auraSet) {
     if (!inScene(x)) { auraSet.delete(x); continue; }
@@ -1058,6 +1078,7 @@ export function setSign(sign, text, color = '#ffffff') {
 // ---------- ларёк со следами ----------
 // ларёк: kind 'trail' — следы (розовый), 'sell' — продажа питомцев (зелёный)
 export function makeStall(kind = 'trail') {
+  if (kind === 'fuse') return makeFuser();
   const P = new Parts(), g = new THREE.Group();
   const col = kind === 'sell' ? '#2ecc71' : '#ff4a7a', title = kind === 'sell' ? 'ПРОДАТЬ ПИТОМЦЕВ' : 'ЛАРЁК СЛЕДОВ';
   P.box('#f2e2c4', [0, 1.0, 0], [4.2, 2.0, 3.0]);
@@ -1084,6 +1105,51 @@ export function makeStall(kind = 'trail') {
   const sign = textSprite(title, '#fff36b', 2.2, kind === 'sell' ? 'rgba(30,156,82,0.92)' : 'rgba(255,74,122,0.92)');
   sign.position.set(0, 3.55, 1.2); g.add(sign);
   return g;
+}
+
+// ---------- автомат слияния питомцев ----------
+const fuserSet = new Set();
+export function makeFuser() {
+  const P = new Parts(), g = new THREE.Group();
+  P.box('#4a2f8a', [0, 0.18, 0], [4.3, 0.36, 3.2]);                    // подставка
+  P.box('#7b52d6', [0, 1.25, -0.35], [3.7, 1.8, 2.1]);                  // корпус
+  P.box('#5e3bb8', [0, 2.2, -0.35], [3.9, 0.16, 2.3]);                  // крышка
+  P.box('#2a1b55', [0, 1.45, 0.72], [2.9, 0.95, 0.06]);                 // табло
+  for (let k = 0; k < 5; k++) P.cyl('g:' + RB[k + 1], [-1.1 + k * 0.55, 1.45, 0.77], 0.17, 0.17, 0.05, [PI / 2, 0, 0], 16); // 5 лампочек — до 5 питомцев
+  P.box('#ffcc33', [0, 0.62, 1.0], [1.6, 0.22, 0.7]);                   // лоток, куда выпадает питомец
+  P.box('#3b2470', [0, 0.72, 0.82], [1.3, 0.08, 0.3]);
+  for (const sx of [-1, 1]) {
+    P.cyl('#c8cfdc', [sx * 1.55, 2.6, -0.35], 0.32, 0.42, 0.5, null, 14);  // воронки по бокам
+    P.cone('#c8cfdc', [sx * 1.55, 3.05, -0.35], 0.55, 0.45, [PI, 0, 0], 14);
+    P.seg('#9aa3b5', [sx * 1.4, 2.5, -0.35], [sx * 0.75, 2.75, -0.35], 0.12);   // трубки к колбе
+    P.sph('g:#7dffc6', [sx * 1.95, 0.5, 1.45], 0.12, null, 8);
+  }
+  P.cyl('#c8cfdc', [0, 2.38, -0.35], 0.95, 1.05, 0.22, null, 24);       // основание колбы
+  P.tor('g:#ff7bff', [0, 2.5, -0.35], 0.98, 0.05, [PI / 2, 0, 0], PI * 2, 32);
+  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  m.castShadow = true; m.receiveShadow = true; g.add(m);
+  // стеклянная колба
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.95, 28, 18, 0, PI * 2, 0, PI * 0.62), new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, depthWrite: false }));
+  glass.position.set(0, 2.45, -0.35); g.add(glass);
+  // внутри крутится вихрь из звёздочек
+  const S2 = new Parts();
+  for (let k = 0; k < 7; k++) { const t = k / 7 * PI * 2; S2.star(RB[k], [Math.cos(t) * 0.5, 0.15 + (k % 3) * 0.18, Math.sin(t) * 0.5], 0.13, [0, -t, 0]); }
+  S2.sph('#ffffff', [0, 0.35, 0], 0.18, null, 10);
+  const swirl = new THREE.Mesh(S2.build((r, n, o) => o.set(r)), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  swirl.position.set(0, 2.45, -0.35); g.add(swirl);
+  const sign = textSprite('АВТОМАТ СЛИЯНИЯ', '#fff36b', 2.2, 'rgba(123,82,214,0.92)');
+  sign.position.set(0, 4.15, 0.4); g.add(sign);
+  g.userData = { swirl, t: 0 };
+  fuserSet.add(g);
+  return g;
+}
+// крутить вихрь; boost — когда только что объединили (быстрее)
+export function updateFusers(dt) {
+  for (const g of fuserSet) {
+    const u = g.userData; u.t += dt; u.boost = Math.max(0, (u.boost || 0) - dt);
+    u.swirl.rotation.y += dt * (1.2 + u.boost * 8);
+    u.swirl.scale.setScalar(1 + Math.sin(u.t * 3) * 0.06 + u.boost * 0.25);
+  }
 }
 
 // ---------- таблица рекордов посередине карты ----------

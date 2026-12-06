@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.5.1';
-import * as M from './models.js?v=1.5.1';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.5.1';
-import { Particles, EggTrail } from './trails.js?v=1.5.1';
-import { Net, cleanName } from './net.js?v=1.5.1';
-import { UI } from './ui.js?v=1.5.1';
-import { SFX } from './sfx.js?v=1.5.1';
+import * as D from './data.js?v=1.6.0';
+import * as M from './models.js?v=1.6.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.6.0';
+import { Particles, EggTrail } from './trails.js?v=1.6.0';
+import { Net, cleanName } from './net.js?v=1.6.0';
+import { UI } from './ui.js?v=1.6.0';
+import { SFX } from './sfx.js?v=1.6.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -93,7 +93,7 @@ function plotOwner(k) {
 function refreshPlots() {
   for (let k = 0; k < D.PLOTS; k++) { const o = plotOwner(k); setPlot(W, k, o); syncPets(k, o.pets || []); }
 }
-const pk = p => p.b + ':' + p.i + ':' + p.r + ':' + D.sizeOf(p) + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1);
+const pk = p => p.b + ':' + p.i + ':' + p.r + ':' + D.sizeOf(p) + ':' + (p.a >= 0 ? p.a : -1) + ':' + (p.a2 >= 0 ? p.a2 : -1) + ':' + (p.fu || 1);
 function syncPets(k, list) {
   const P = W.plots[k], have = P.petObjs;
   const need = {}; list.slice(0, 64).forEach(p => { const key = pk(p); need[key] = (need[key] || 0) + 1; });
@@ -173,6 +173,26 @@ function fromInv(idx) { if (S.pets.length >= D.penCap(S.pen)) return false; S.pe
 function invToBag(idx) { S.bag.push(S.inv.splice(idx, 1)[0]); save(); ui.update(); return true; }
 function bagToInv(idx) { if (S.inv.length >= INV_SLOTS) return false; S.inv.push(S.bag.splice(idx, 1)[0]); save(); ui.update(); return true; }
 function bagToFarm(idx) { if (S.pets.length >= D.penCap(S.pen)) return false; S.pets.push(S.bag.splice(idx, 1)[0]); farmChanged(); save(); ui.update(); return true; }
+// автомат слияния: sel — [{w: 'inv'|'bag'|'pen', i}], первый — главный, остальные вливаются в него
+function fuse(sel) {
+  if (trade) return { err: 'Сначала закончи обмен' };
+  if (!Array.isArray(sel) || sel.length < D.FUSE_MIN || sel.length > D.FUSE_MAX) return { err: 'Нужно от 2 до 5 питомцев' };
+  if (new Set(sel.map(x => x.w + x.i)).size !== sel.length) return { err: 'Один питомец два раза' };
+  const pets = sel.map(x => listOf(x.w)[x.i]);
+  if (pets.some(p => !p)) return { err: 'Питомец пропал, выбери заново' };
+  const np = D.fusePets(pets);
+  let farm = false;
+  for (const x of [...sel].sort((a, b) => b.i - a.i)) { listOf(x.w).splice(x.i, 1); if (x.w === 'pen') farm = true; }
+  const f = sel[0];
+  if (f.w === 'pen') { S.pets.push(np); farm = true; }
+  else if (f.w === 'inv') S.inv.splice(Math.min(f.i, S.inv.length), 0, np);
+  else S.bag.splice(Math.min(f.i, S.bag.length), 0, np);
+  const key = D.petKey(np); S.found[key] = Math.max(S.found[key] || 0, np.r + 1);
+  if (farm) farmChanged();
+  const st = W.stalls.fuse; if (st) { st.userData.boost = 2.5; burst(st.position.clone().add(new THREE.Vector3(0, 2.6, -0.35)), 46, ['#ff7bff', '#ffd23f', '#7dffc6', '#ffffff'], 5); }
+  save(); ui.update();
+  return { pet: np, where: f.w };
+}
 // ларёк продажи: продаём только из инвентаря
 function sellPet(idx) {
   const p = S.inv[idx]; if (!p) return 0;
@@ -560,7 +580,7 @@ function goToStall(key = 'trail') {
   if (me.pos.distanceTo(door) < 2) { enterStall(key); return; }
   me.walkTo = door.clone(); me.walkCb = () => enterStall(key);
 }
-function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else ui.openShop(); }
+function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else ui.openShop(); }
 function nearStall() { for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key; return null; }
 function readInput() {
   let x = 0, y = 0;
@@ -609,9 +629,9 @@ function toScreen(v) { const p = v.clone().project(camera); return { x: (p.x + 1
 
 // ---------- серверы ----------
 let netTimer = 0, stTimer = 0, hbTimer = 0, plotTimer = 0;
-const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p.a + 1 : 0, p.a2 >= 0 ? p.a2 + 1 : 0];
-// [b, i, r, размер×100, аура+1] → питомец
-const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; const au2 = (a[5] | 0) - 1; if (au2 >= 0 && au2 < D.AURAS.length) p.a2 = au2; return p; };
+const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p.a + 1 : 0, p.a2 >= 0 ? p.a2 + 1 : 0, Math.round(p.f || 0), p.fu || 0];
+// [b, i, r, размер×100, аура+1, аура2+1, прибавка слияния, сколько слито] → питомец
+const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; const au2 = (a[5] | 0) - 1; if (au2 >= 0 && au2 < D.AURAS.length) p.a2 = au2; const f = +a[6]; if (f && isFinite(f)) p.f = f; const fu = a[7] | 0; if (fu > 1) p.fu = Math.min(9999, fu); return p; };
 function packPets() { return S.pets.slice(0, 64).map(packPet); }
 function sendState() { net.send({ t: 'S', n: S.name, pl: me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
 function myServer() { return net.server; }
@@ -941,7 +961,7 @@ net.onGift = o => {
 
 // ---------- интерфейс ----------
 const G = {
-  S, D, save, buyPen, buyTm, buyTrail, equipTrail, deletePet, toInv, fromInv, invToBag, bagToInv, bagToFarm, sellPet, addToInventory, INV_SLOTS, income, petsLuck, totalLuck, net, others, me,
+  S, D, save, buyPen, buyTm, buyTrail, equipTrail, deletePet, toInv, fromInv, invToBag, bagToInv, bagToFarm, sellPet, fuse, addToInventory, INV_SLOTS, income, petsLuck, totalLuck, net, others, me,
   setName(n) { n = String(n || '').trim().slice(0, 16); if (!n || !cleanName(n)) return false; S.name = n; S.named = true; save(); buildMe(); me.obj.position.copy(me.pos); refreshPlots(); sendState(); return true; },
   setShirt(c) { S.shirt = c; save(); buildMe(); me.obj.position.copy(me.pos); refreshPlots(); sendState(); },
   joinServer(k) { if (k !== -1) net.start(); joinServer(k); },
@@ -1052,7 +1072,7 @@ function step(dt) {
   updateOthers(dt);
   updateTrade();
   for (const m of M.adminMats) m.emissive.setHSL((performance.now() / 3000) % 1, 1, 0.5);
-  M.updateAuras(dt, performance.now() / 1000);
+  M.updateAuras(dt, performance.now() / 1000); M.updateFusers(dt);
   fxSpark.update(dt); fxConf.update(dt); fxStreak.update(dt); fxCloud.update(dt);
   updateCamera(dt);
   W.follow(me.pos, dt);
