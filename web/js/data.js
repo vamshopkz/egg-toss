@@ -1,7 +1,7 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.3.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -25,6 +25,7 @@ export function fmtWords(n) {
 }
 export function fmtH(m) { return m >= 10000 ? fmt(m / 1000) + ' км' : fmt(m) + ' м'; }
 export function fmtPct(p) {
+  if (p > 0 && p < 0.00001) return '1 из ' + fmt(Math.round(1 / p));
   const x = p * 100;
   if (x >= 10) return Math.round(x) + '%';
   if (x >= 1) return (Math.round(x * 10) / 10 + '%').replace('.', ',');
@@ -311,10 +312,152 @@ export const fmtSize = s => ('×' + (Math.round(s * 100) / 100)).replace('.', ',
 export const tierBase = b => Math.round(Math.pow(2.75, b));
 // i = -1 — Админ Пэт
 export const ADMIN_INCOME = 300000000; // Админ Пэт всегда даёт 300 миллионов в секунду
+// ---------- ауры ----------
+// Если при вылуплении число больше 1000 — у питомца появляется аура. Она добавляет деньги в секунду.
+// Чем круче аура, тем реже она выпадает.
+// 10 000 аур = 100 видов × 100 вариантов («Золотая аура дракона»).
+// Виды идут от самой простой (Бумажная) к самой крутой (Админская), варианты — от простого к крутому.
+// Бумажная +1000, Изумрудная +10 000, Золотая +50 000, Алмазная +100 000, Космическая +1 000 000, Админская +3 000 000 —
+// как придумал автор игры; остальные — между ними. Чем дороже аура, тем меньше шанс.
+const AURA_ROWS = `Бумажная|#ffffff|#f2e2b8|sheet
+Картонная|#c9a06a|#e8cfa0|sheet
+Деревянная|#a8743f|#d9a86a|cube
+Песочная|#f2d38a|#ffe9b0|ball
+Глиняная|#c0763a|#e8a070|ball
+Каменная|#9a9a9a|#cfcfcf|cube
+Травяная|#5cbf4a|#b8e07a|leaf
+Листочковая|#3fa34d|#9ad46a|leaf
+Цветочная|#ff7fb0|#ffd23f|leaf
+Грибная|#ff4a4a|#ffffff|ball
+Медовая|#ffb52e|#ffe680|ball
+Пузырьковая|#bfe8ff|#ffffff|ball
+Водяная|#2b8cff|#7ff0ff|ball
+Облачная|#ffffff|#bfe6ff|ball
+Ветряная|#d8f5ff|#9ad0e8|leaf
+Дождевая|#5aa8ff|#bfe8ff|gem
+Снежная|#ffffff|#cdeeff|star
+Ледяная|#9fe8ff|#e0faff|gem
+Морская|#1e88c8|#5ad6ff|ball
+Ракушечная|#ffd1c4|#fff1e8|leaf
+Коралловая|#ff7f6a|#ffb199|leaf
+Медная|#c77b3a|#f0a868|coin
+Бронзовая|#b07a3a|#e0b070|coin
+Железная|#6b7280|#aab2c0|cube
+Стальная|#8a93a6|#d0d6e0|cube
+Серебряная|#c8cfdc|#ffffff|coin
+Жемчужная|#fff6ea|#ffd6e8|ball
+Янтарная|#ff9a1f|#ffd27a|gem
+Изумрудная|#2ee59d|#7dffc6|gem
+Малахитовая|#1a9c6a|#5ce0a8|gem
+Нефритовая|#4fc28a|#bff2d8|gem
+Мятная|#7dffd0|#d8fff0|leaf
+Лимонная|#fff36b|#ffffff|ball
+Апельсиновая|#ff8a1c|#ffd27a|ball
+Клубничная|#ff3b5c|#ffd1dc|leaf
+Конфетная|#ff6fb5|#7fe8ff|star
+Карамельная|#d98a3a|#ffd9a0|cube
+Шоколадная|#6b3a1f|#a86a3f|cube
+Мармеладная|#ff4dff|#7dffc6|ball
+Леденцовая|#ff4a6a|#ffffff|star
+Огненная|#ff5a1f|#ffd23f|flame
+Лавовая|#ff3b1f|#ff9a1f|flame
+Вулканическая|#c0301a|#ff7a1f|flame
+Солнечная|#ffd23f|#ff9a1f|star
+Рубиновая|#e8102a|#ff7a8a|gem
+Сапфировая|#1a4fd6|#6b9bff|gem
+Аметистовая|#9a4dff|#d0b0ff|gem
+Топазовая|#ffb52e|#fff09a|gem
+Золотая|#ffcc33|#fff09a|coin
+Платиновая|#e6e9ee|#ffffff|coin
+Хрустальная|#e0f8ff|#ffffff|gem
+Кристальная|#c9a6ff|#7fe8ff|gem
+Неоновая|#00ffd5|#ff2bd6|cube
+Лазерная|#ff2b4a|#ff9aaa|flame
+Электрическая|#fff36b|#7fe8ff|star
+Грозовая|#5a6ad6|#fff36b|star
+Молниевая|#ffe14d|#ffffff|flame
+Алмазная|#7fe8ff|#ffffff|gem
+Радужная|#ff4a4a|#2b8cff|star
+Сияющая|#7dffc6|#c9a6ff|star
+Звёздная|#ffe14d|#ffffff|star
+Лунная|#e8e8f0|#fff6c8|ball
+Метеоритная|#8a5a3a|#ff9a1f|flame
+Кометная|#bff2ff|#4aa8ff|flame
+Призрачная|#eeeeff|#9a8cff|ball
+Теневая|#3a3a4a|#8a8aa6|cube
+Ночная|#1b1f4a|#ffe14d|star
+Драконья|#e84a4a|#ffd36b|flame
+Фениксовая|#ff5a1f|#ffd23f|flame
+Единорожья|#ffb3e6|#ffffff|star
+Сказочная|#ffd6f5|#b8ffde|star
+Волшебная|#b07bff|#ffd6f5|star
+Магическая|#7a4dff|#ff4dff|gem
+Ангельская|#ffffff|#ffe98a|leaf
+Тёмная|#2b0a3a|#ff2b4a|flame
+Вихревая|#9fe8ff|#ffffff|leaf
+Ураганная|#6b9bff|#e0f0ff|leaf
+Волновая|#2b8cff|#bfe8ff|ball
+Земная|#3fa34d|#2b8cff|ball
+Марсианская|#d9542b|#ffb199|ball
+Планетная|#ff9a6b|#ffd27a|ball
+Кольцевая|#e8d0a0|#a88a5a|coin
+Звездопадная|#fff36b|#ffffff|star
+Галактическая|#ff5ad6|#5ad6ff|star
+Небесная|#5ad6ff|#ffffff|star
+Космическая|#8a5cff|#5ad6ff|star
+Бездонная|#111111|#8a2be2|ball
+Квантовая|#00ffd5|#ffffff|cube
+Пиксельная|#ff2bd6|#00ffd5|cube
+Голографическая|#c9a6ff|#7fe8ff|cube
+Киберная|#00ffd5|#2b2f3a|cube
+Роботная|#9aa3b5|#ffd23f|cube
+Мифическая|#ffd700|#ff4dff|gem
+Легендарная|#ffd700|#ff7a1f|star
+Божественная|#fff6c8|#ffd700|star
+Императорская|#b8002a|#ffd700|coin
+Королевская|#7a2bff|#ffd700|coin
+Чемпионская|#ffd700|#ffffff|coin
+Бесконечная|#ff4dff|#00ffd5|star
+Админская|#ff4dff|#ffd700|star`.split('\n');
+const AURA_OF = ['', 'капли', 'пёрышка', 'листика', 'камушка', 'ветерка', 'ручейка', 'облачка', 'лучика', 'искорки', 'бабочки', 'котёнка', 'щенка', 'зайчика', 'ёжика', 'белочки', 'лисички', 'совы', 'пингвина', 'дельфина',
+  'радуги', 'цветка', 'сада', 'леса', 'реки', 'моря', 'океана', 'горы', 'пещеры', 'вулкана', 'пустыни', 'джунглей', 'снегопада', 'метели', 'грозы', 'молнии', 'урагана', 'торнадо', 'цунами', 'рассвета',
+  'заката', 'полудня', 'полночи', 'луны', 'солнца', 'звезды', 'кометы', 'планеты', 'галактики', 'вселенной', 'рыцаря', 'воина', 'ниндзя', 'пирата', 'волшебника', 'мага', 'героя', 'чемпиона', 'капитана', 'генерала',
+  'тигра', 'льва', 'волка', 'медведя', 'орла', 'акулы', 'кита', 'мамонта', 'динозавра', 'единорога', 'грифона', 'пегаса', 'феникса', 'дракона', 'титана', 'великана', 'гиганта', 'робота', 'киборга', 'пришельца',
+  'призрака', 'тени', 'бури', 'огня', 'льда', 'света', 'тьмы', 'времени', 'пространства', 'вечности', 'бесконечности', 'короля', 'королевы', 'императора', 'повелителя', 'легенды', 'мифа', 'бога', 'создателя', 'админа'];
+export const AURA_KINDS = AURA_ROWS.map(row => { const [n, c0, c1, shape] = row.split('|'); return { n, c: [c0, c1], shape, rb: n === 'Радужная' || n === 'Админская' || n === 'Бесконечная' }; });
+export const AURA_VARS = AURA_OF.length; // 100
+// опорные бонусы (номер ауры → бонус), между ними плавно растёт
+const AURA_ANCHOR = { 'Бумажная': 1000, 'Изумрудная': 10000, 'Золотая': 50000, 'Алмазная': 100000, 'Космическая': 1000000, 'Админская': 3000000 };
+const anchors = AURA_KINDS.map((k, i) => AURA_ANCHOR[k.n] ? [i * AURA_VARS, AURA_ANCHOR[k.n]] : null).filter(Boolean);
+const nice = v => { const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(v)) - 2)); return Math.round(v / p) * p; };
+function auraBonusAt(k) {
+  let i = 0; while (i < anchors.length - 2 && k > anchors[i + 1][0]) i++;
+  const [k0, v0] = anchors[i], [k1, v1] = anchors[i + 1];
+  return nice(v0 * Math.pow(v1 / v0, (k - k0) / (k1 - k0)));
+}
+const AURA_Q = Math.exp(-Math.log(300) / 9999); // у самой дорогой шанс в 300 раз меньше, чем у самой дешёвой
+export const AURAS = [];
+for (let b = 0; b < AURA_KINDS.length; b++) for (let v = 0; v < AURA_VARS; v++) {
+  const K = AURA_KINDS[b], k = b * AURA_VARS + v;
+  AURAS.push({ key: 'a' + k, kind: b, v, name: K.n + ' аура' + (v ? ' ' + AURA_OF[v] : ''), bonus: auraBonusAt(k), w: Math.pow(AURA_Q, k), c: K.c, shape: K.shape, rb: K.rb || v === 20 || v === 99 });
+}
+for (let k = 1; k < AURAS.length; k++) if (AURAS[k].bonus <= AURAS[k - 1].bonus) AURAS[k].bonus = AURAS[k - 1].bonus + 1;
+const ACUM = new Float64Array(AURAS.length); { let s = 0; AURAS.forEach((x, k) => { s += x.w; ACUM[k] = s; }); }
+const AW = ACUM[AURAS.length - 1];
+export const auraChance = k => AURAS[k].w / AW;
+export const auraKindChance = b => { const a = b * AURA_VARS, z = a + AURA_VARS - 1; return (ACUM[z] - (a ? ACUM[a - 1] : 0)) / AW; };
+export function rollAura(rnd = Math.random) {
+  const x = rnd() * AW; let lo = 0, hi = AURAS.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (ACUM[m] < x) lo = m + 1; else hi = m; }
+  return lo;
+}
+export const auraOf = p => (p && p.a >= 0 && p.a < AURAS.length) ? AURAS[p.a] : null;
+export const auraBonus = p => { const a = auraOf(p); return a ? a.bonus : 0; };
+
 export function petIncome(p) {
-  if (p.i < 0) return ADMIN_INCOME;
+  if (p.i < 0) return ADMIN_INCOME + auraBonus(p);
   const i = p.i;
-  return Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult;
+  return Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult + auraBonus(p);
 }
 export const ADMIN_I = -1;
 // за сколько продать в ларьке: доход за 2 минуты

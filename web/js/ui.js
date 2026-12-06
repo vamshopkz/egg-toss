@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.2.1';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.2.1';
-import { trailPreview } from './trails.js?v=1.2.1';
-import { SFX } from './sfx.js?v=1.2.1';
+import * as D from './data.js?v=1.3.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.0';
+import { trailPreview } from './trails.js?v=1.3.0';
+import { SFX } from './sfx.js?v=1.3.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -195,6 +195,7 @@ export class UI {
     if (m.classList.contains('on') && m.dataset.k === String(k)) { m.classList.remove('on'); return; }
     m.dataset.k = k; m.innerHTML = '';
     m.append(el('div', 'nm', esc(D.petName(p))), el('div', 'sub', `+${D.fmt(D.petIncome(p))}/с · продать за ${D.fmt(D.sellPrice(p))}`));
+    if (D.auraOf(p)) m.append(auraTag(D.auraOf(p)));
     const row = el('div', 'btns');
     const full = S.pets.length >= D.penCap(S.pen);
     const f = el('button', 'btn', full ? 'Ферма полная' : 'На ферму'); f.disabled = full;
@@ -273,7 +274,7 @@ export class UI {
     const chance = p.i < 0 ? D.chanceRarity(p.b, 4, o.luck) : D.petChance(p.i, o.luck);
     const r = el('div', 'result');
     r.innerHTML = `<div class="nm" style="color:${p.r ? shadeText(D.RARITY[p.r].color) : 'var(--ink)'}">${esc(D.petName(p))}</div>
-      <div class="rows"><span>Яйцо: <b>${esc(b.name)}</b></span><span>Шанс: <b>${D.fmtPct(chance)}</b></span><span>Число: <b>${D.fmt(o.n)}</b></span><span>Доход: <b>+${D.fmt(D.petIncome(p))}/с</b></span><span>Размер: <b style="color:${shadeSize(D.SIZES[D.sizeIdx(D.sizeOf(p))].color)}">${esc(D.sizeName(p))} ${D.fmtSize(D.sizeOf(p))}</b></span><span>Удача на ферме: <b>+${fmtLuck(D.petLuck(p))}</b></span></div>
+      <div class="rows"><span>Яйцо: <b>${esc(b.name)}</b></span><span>Шанс: <b>${D.fmtPct(chance)}</b></span><span>Число: <b>${D.fmt(o.n)}</b></span><span>Доход: <b>+${D.fmt(D.petIncome(p))}/с</b></span><span>Размер: <b style="color:${shadeSize(D.SIZES[D.sizeIdx(D.sizeOf(p))].color)}">${esc(D.sizeName(p))} ${D.fmtSize(D.sizeOf(p))}</b></span><span>Удача на ферме: <b>+${fmtLuck(D.petLuck(p))}</b></span>${D.auraOf(p) ? `<span>Аура: <b style="color:${shadeAura(D.auraOf(p))}">${esc(D.auraOf(p).name)} +${D.fmt(D.auraOf(p).bonus)}/с</b></span>` : ''}</div>
       <div class="btns"></div>`;
     const bt = r.querySelector('.btns');
     const done = (c) => { SFX.click(); r.remove(); this.resEl = null; cb(c); };
@@ -351,12 +352,12 @@ export class UI {
   openPets(tab = 'pen', egg = -1) {
     const G = this.G, S = G.S;
     const tabs = el('div', 'tabs');
-    const t1 = el('button', 'tab'), t3 = el('button', 'tab'), t4 = el('button', 'tab'), t2 = el('button', 'tab');
-    tabs.append(t1, t3, t4, t2);
+    const t1 = el('button', 'tab'), t3 = el('button', 'tab'), t4 = el('button', 'tab'), t2 = el('button', 'tab'), t5 = el('button', 'tab');
+    tabs.append(t1, t3, t4, t2, t5);
     const b = this.open('Мои питомцы', 'orange', null, tabs);
     const found = () => Object.keys(S.found).length;
-    const names = () => { t1.textContent = `На ферме ${S.pets.length}/${D.penCap(S.pen)}`; t3.textContent = `Инвентарь ${S.inv.length}/${G.INV_SLOTS}`; t4.textContent = `Рюкзак ${S.bag.length}`; t2.textContent = `Коллекция ${found()}/${D.PET_COUNT}`; };
-    const sel = (t) => { [t1, t2, t3, t4].forEach(x => x.classList.toggle('on', x === t)); names(); };
+    const names = () => { t1.textContent = `На ферме ${S.pets.length}/${D.penCap(S.pen)}`; t3.textContent = `Инвентарь ${S.inv.length}/${G.INV_SLOTS}`; t4.textContent = `Рюкзак ${S.bag.length}`; t5.textContent = `Ауры ${Object.keys(S.af || {}).length}/${D.AURAS.length.toLocaleString('ru-RU')}`; t2.textContent = `Коллекция ${found()}/${D.PET_COUNT}`; };
+    const sel = (t) => { [t1, t2, t3, t4, t5].forEach(x => x.classList.toggle('on', x === t)); names(); };
     const confirmBtn = (btn, text, fn) => { btn.onclick = () => { if (!btn.classList.contains('confirm')) { btn.classList.add('confirm'); btn.textContent = text; return; } fn(); }; };
     const card = (p) => {
       const c = el('div', 'pcard r' + p.r);
@@ -364,6 +365,7 @@ export class UI {
       const z = D.SIZES[D.sizeIdx(D.sizeOf(p))];
       const sz = el('div', 'size', `${esc(D.sizeName(p))} ${D.fmtSize(D.sizeOf(p))}`); sz.style.color = shadeSize(z.color);
       c.append(img, el('div', 'nm', esc(D.petName(p))), sz, el('div', 'sub', esc(D.BIOMES[p.b].name) + ' яйцо'), el('div', 'inc', '+' + D.fmt(D.petIncome(p)) + '/с · +' + fmtLuck(D.petLuck(p)) + ' удачи'));
+      const au = D.auraOf(p); if (au) c.append(auraTag(au));
       return c;
     };
     const showPen = () => {
@@ -442,8 +444,40 @@ export class UI {
     t1.onclick = () => { SFX.click(); showPen(); };
     t3.onclick = () => { SFX.click(); showInv(); };
     t4.onclick = () => { SFX.click(); showBag(); };
+    // все 10 000 аур: 100 видов, в каждом 100 вариантов
+    const showAuras = () => {
+      sel(t5); b.innerHTML = '';
+      const af = S.af || {};
+      b.append(el('div', 'info', `Аура появляется, если при вылуплении число больше 1 000. Она добавляет деньги в секунду. Всего ${D.AURAS.length.toLocaleString('ru-RU')} аур: ${D.AURA_KINDS.length} видов по ${D.AURA_VARS} вариантов. Чем дороже аура, тем реже выпадает. Найдено: ${Object.keys(af).length}.`));
+      const grid = el('div', 'agrid');
+      D.AURA_KINDS.forEach((K, kb) => {
+        const a0 = D.AURAS[kb * D.AURA_VARS], a1 = D.AURAS[kb * D.AURA_VARS + D.AURA_VARS - 1];
+        let n = 0; for (let v = 0; v < D.AURA_VARS; v++) if (af[kb * D.AURA_VARS + v]) n++;
+        const c = el('button', 'acard' + (n ? '' : ' none'));
+        const sw = el('i', 'asw'); sw.style.background = K.rb ? 'conic-gradient(#ff4a4a,#ffe14d,#2ecc71,#2b8cff,#ff4dff,#ff4a4a)' : `radial-gradient(circle at 35% 35%, ${K.c[1]}, ${K.c[0]})`;
+        c.append(sw, el('div', 'nm', esc(K.n) + ' аура'), el('div', 'sub', `+${D.fmt(a0.bonus)} … +${D.fmt(a1.bonus)}`), el('div', 'sub', `шанс ${D.fmtPct(D.auraKindChance(kb))} · ${n}/${D.AURA_VARS}`));
+        c.onclick = () => { SFX.click(); showAuraKind(kb); };
+        grid.append(c);
+      });
+      b.append(grid);
+    };
+    const showAuraKind = (kb) => {
+      sel(t5); b.innerHTML = '';
+      const af = S.af || {}, K = D.AURA_KINDS[kb];
+      const back = el('button', 'btn blue back', '← Все ауры'); back.onclick = () => { SFX.click(); showAuras(); };
+      b.append(back, el('div', 'info', `${K.n} аура — ${D.AURA_VARS} вариантов. Шанс выпасть хоть какой-то из них: ${D.fmtPct(D.auraKindChance(kb))}.`));
+      const t = el('div', 'rtable');
+      for (let v = 0; v < D.AURA_VARS; v++) {
+        const k = kb * D.AURA_VARS + v, A = D.AURAS[k];
+        const row = el('div', 'rrow' + (af[k] ? ' me' : ''));
+        row.append(el('b', 'pl', af[k] ? '✓' : String(v + 1)), el('span', 'rn', esc(A.name)), el('span', 'rv', `+${D.fmt(A.bonus)}/с · ${D.fmtPct(D.auraChance(k))}`));
+        t.append(row);
+      }
+      b.append(t);
+    };
+    t5.onclick = () => { SFX.click(); showAuras(); };
     t2.onclick = () => { SFX.click(); showEggs(); };
-    if (tab === 'eggs') { egg >= 0 ? showEgg(egg) : showEggs(); } else if (tab === 'inv') showInv(); else if (tab === 'bag') showBag(); else showPen();
+    if (tab === 'eggs') { egg >= 0 ? showEgg(egg) : showEggs(); } else if (tab === 'inv') showInv(); else if (tab === 'bag') showBag(); else if (tab === 'auras') showAuras(); else showPen();
   }
 
   openShop() {
@@ -681,6 +715,8 @@ export class UI {
     });
   }
 }
+function shadeAura(A) { const c = A.c[0]; return c === '#ffffff' || c === '#fff36b' || c === '#ffffff' ? '#b8860b' : c; }
+function auraTag(A) { const t = el('div', 'auratag', `${esc(A.name)} +${D.fmt(A.bonus)}/с`); t.style.color = shadeAura(A); t.style.borderColor = A.c[0]; return t; }
 function fmtS(s) { return (Math.round(s * 10) / 10 + ' с').replace('.', ','); }
 function shadeText(c) { return c === '#ffffff' ? 'var(--ink)' : c === '#ffcc33' ? '#c98a00' : c === '#7fe8ff' ? '#1a9fc0' : c === '#2ee59d' ? '#139a5e' : '#c01fc0'; }
 function fmtLuck(x) { const v = Math.round(x * 1000) / 10; return (v + '%').replace('.', ','); }

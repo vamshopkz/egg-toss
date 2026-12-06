@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.2.1';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.3.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -630,7 +630,72 @@ export function makePet(p, own = false) {
   mesh.castShadow = true;
   const g = new THREE.Group(); g.add(mesh);
   g.userData = { mesh, h: G.h, hover: G.hover };
+  if (p.a >= 0) addAura(g, p.a);
   return g;
+}
+
+// ---------- ауры вокруг питомца ----------
+const auraSet = new Set(), auraMats = {}, auraGeo = new Map();
+function auraMat(a) {
+  if (auraMats[a]) return auraMats[a];
+  const c = AURAS[a].c[0];
+  return (auraMats[a] = {
+    ring: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }),
+    beam: new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    orb: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+  });
+}
+// что летает вокруг: зависит от вида ауры (shape), а сколько и как — от варианта (v)
+function auraOrbit(a, R, h) {
+  const k = a + '|' + R.toFixed(2) + '|' + h.toFixed(2);
+  if (auraGeo.has(k)) return auraGeo.get(k);
+  const P = new Parts(), A = AURAS[a], v = A.v || 0, n = 4 + (v % 7), big = 1 + (v % 5) * 0.08 + (v >= 80 ? 0.2 : 0);
+  for (let i = 0; i < n; i++) {
+    const t = i / n * PI * 2, p = [Math.cos(t) * R, h * (0.25 + 0.5 * ((i * 0.618 + v * 0.13) % 1)), Math.sin(t) * R], col = A.rb ? RB[i % RB.length] : A.c[i % 2];
+    switch (A.shape) {
+      case 'sheet': P.box(col, p, [0.13 * big, 0.17 * big, 0.012], [0.3, t, 0.4]); break;
+      case 'cube': P.box(col, p, [0.11 * big, 0.11 * big, 0.11 * big], [0.5, t, 0.6]); break;
+      case 'ball': P.sph(col, p, 0.065 * big, null, 8); break;
+      case 'leaf': P.sph(col, p, [0.09 * big, 0.025, 0.05 * big], [0.4, t, 0.6], 8); break;
+      case 'coin': P.cyl(col, p, 0.07 * big, 0.07 * big, 0.025, [PI / 2, t, 0], 12); break;
+      case 'flame': P.cone(col, p, 0.06 * big, 0.2 * big, null, 6); break;
+      case 'star': P.star(col, p, 0.09 * big, [0, t, 0]); break;
+      default: P.gem(col, p, 0.06 * big, 0.16 * big, [0, t, 0]);
+    }
+  }
+  // крутые варианты: второе кольцо из маленьких искорок
+  if (v >= 50) for (let i = 0; i < 10; i++) { const t = i / 10 * PI * 2; P.sph(A.rb ? RB[i % RB.length] : A.c[1], [Math.cos(t) * R * 1.25, 0.12, Math.sin(t) * R * 1.25], 0.035, null, 6); }
+  // самые крутые: корона из звёздочек над головой
+  if (v >= 90) for (let i = 0; i < 5; i++) { const t = i / 5 * PI * 2; P.star('#ffd700', [Math.cos(t) * 0.25, h * 1.15, Math.sin(t) * 0.25], 0.07, [0, t, 0]); }
+  const geo = P.build((r, nn, o) => o.set(r));
+  auraGeo.set(k, geo);
+  return geo;
+}
+export function addAura(g, a) {
+  if (!AURAS[a]) return;
+  if (g.userData.aura) { g.remove(g.userData.aura); auraSet.delete(g.userData.aura); }
+  const h = Math.max(0.6, g.userData.h || 1), R = Math.max(0.55, h * 0.6), M = auraMat(a);
+  const grp = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.045, 6, 40), M.ring); ring.rotation.x = PI / 2; ring.position.y = 0.06;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R, h * 1.3, 24, 1, true), M.beam); beam.position.y = h * 0.65;
+  const orb = new THREE.Mesh(auraOrbit(a, R, h), [M.orb, M.orb, M.orb]);
+  grp.add(ring, beam, orb);
+  grp.userData = { ring, orb, a, t: Math.random() * 6 };
+  g.add(grp); g.userData.aura = grp; auraSet.add(grp);
+}
+function inScene(o) { while (o) { if (o.isScene) return true; o = o.parent; } return false; }
+export function updateAuras(dt, time) {
+  for (const k in auraMats) {
+    const M = auraMats[k];
+    M.beam.opacity = 0.13 + Math.sin(time * 2.5 + +k) * 0.05;
+    if (AURAS[+k].rb) { M.ring.color.setHSL((time * 0.25) % 1, 1, 0.6); M.beam.color.setHSL((time * 0.25 + 0.3) % 1, 1, 0.55); }
+  }
+  for (const x of auraSet) {
+    if (!inScene(x)) { auraSet.delete(x); continue; }
+    const u = x.userData; u.t += dt;
+    u.orb.rotation.y += dt * (1 + (AURAS[u.a].v || 0) / 50); u.orb.position.y = Math.sin(u.t * 2) * 0.05;
+    u.ring.scale.setScalar(1 + Math.sin(u.t * 3) * 0.06);
+  }
 }
 // 0 — чёрный силуэт, 1 — настоящие цвета
 export function setReveal(pet, t) {
