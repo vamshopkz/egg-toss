@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.5.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.5.0';
-import { trailPreview } from './trails.js?v=1.5.0';
-import { SFX } from './sfx.js?v=1.5.0';
+import * as D from './data.js?v=1.5.1';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.5.1';
+import { trailPreview } from './trails.js?v=1.5.1';
+import { SFX } from './sfx.js?v=1.5.1';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -298,11 +298,11 @@ export class UI {
     if (!o.full) {
       const k = el('button', 'btn', IC.pawc + 'В загон!'); k.onclick = () => done('keep'); bt.append(k);
     } else {
-      const k = el('button', 'btn', `Заменить: ${esc(D.petName(o.weak))} (+${D.fmt(D.petIncome(o.weak))}/с)`); k.onclick = () => done('replace'); bt.append(k);
+      const k = el('button', 'btn', `Поменять: ${esc(D.petName(o.weak))}`); k.onclick = () => done('replace'); bt.append(k);
     }
     { const iv = el('button', 'btn blue', o.invSlotsFull ? 'В рюкзак' : 'В инвентарь'); iv.onclick = () => done('inv'); bt.append(iv); }
     const rl = el('button', 'btn gray', 'Отпустить'); rl.onclick = () => done('release'); bt.append(rl);
-    if (o.full) { const n = el('div', 'info', 'Загон полный! Можно заменить слабого, положить в инвентарь или прокачать загон.'); n.style.margin = '0 0 8px'; r.insertBefore(n, bt); }
+    if (o.full) { const n = el('div', 'info', o.invSlotsFull ? 'Загон полный! Если поменять, слабый питомец уйдёт из загона в рюкзак (инвентарь занят), а новый встанет на его место.' : 'Загон полный! Если поменять, слабый питомец уйдёт из загона в инвентарь, а новый встанет на его место.'); n.style.margin = '0 0 8px'; r.insertBefore(n, bt); }
     document.body.append(r); this.resEl = r;
   }
 

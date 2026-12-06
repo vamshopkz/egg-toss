@@ -1,6 +1,6 @@
 // Частицы: следы за яйцом, ветер при полёте, искры и конфетти при вылуплении.
 import * as THREE from 'three';
-import { TRAILS } from './data.js?v=1.5.0';
+import { TRAILS } from './data.js?v=1.5.1';
 
 const texCache = {};
 function spriteTex(kind) {
