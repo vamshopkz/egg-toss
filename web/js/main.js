@@ -1,15 +1,20 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.3.3';
-import * as M from './models.js?v=1.3.3';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.3';
-import { Particles, EggTrail } from './trails.js?v=1.3.3';
-import { Net, cleanName } from './net.js?v=1.3.3';
-import { UI } from './ui.js?v=1.3.3';
-import { SFX } from './sfx.js?v=1.3.3';
+import * as D from './data.js?v=1.4.0';
+import * as M from './models.js?v=1.4.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.4.0';
+import { Particles, EggTrail } from './trails.js?v=1.4.0';
+import { Net, cleanName } from './net.js?v=1.4.0';
+import { UI } from './ui.js?v=1.4.0';
+import { SFX } from './sfx.js?v=1.4.0';
 
 const Q = new URLSearchParams(location.search);
-const KEY = 'eggtoss.save.v1';
+// ---------- аккаунты: 3 места, у каждого своё сохранение ----------
+const ACC_N = 3, SLOT_KEY = 'eggtoss.slot';
+const keyOf = k => k === 0 ? 'eggtoss.save.v1' : 'eggtoss.save.v1.' + k;
+let SLOT = 0; try { SLOT = Math.max(0, Math.min(ACC_N - 1, +(localStorage.getItem(SLOT_KEY) || 0) | 0)); } catch (e) { }
+const KEY = keyOf(SLOT);
+function readAcc(k) { try { const s = JSON.parse(localStorage.getItem(keyOf(k))); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
 const SHIRTS = ['#3fa9f5', '#ff8a1c', '#2ecc71', '#ff4a7a', '#7a4dff', '#ffd23f', '#00c2b8', '#e8333a'];
 const rid = () => Math.random().toString(36).slice(2, 10);
 function defaults() {
@@ -889,6 +894,21 @@ const G = {
     setTimeout(() => { location.assign(url); }, 600);
   },
   reset() { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
+  // список аккаунтов для экрана выбора
+  accounts() {
+    return Array.from({ length: ACC_N }, (_, k) => {
+      const a = k === SLOT ? S : readAcc(k);
+      if (!a) return { slot: k, exists: false };
+      return { slot: k, exists: true, current: k === SLOT, name: a.name, shirt: a.shirt, coins: a.coins || 0, pets: (a.pets || []).length + (a.inv || []).length + (a.bag || []).length, best: a.best || 0 };
+    });
+  },
+  // играть за аккаунт: если другой — сохраняем этот и перезапускаем игру с тем
+  useAccount(k) {
+    if (k === SLOT) { ui.closeAccounts(); return; }
+    save(); if (net.server !== null) net.send({ t: 'L' });
+    try { localStorage.setItem(SLOT_KEY, String(k)); sessionStorage.setItem('eggtoss.skipacc', '1'); } catch (e) { }
+    location.reload();
+  },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
   startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, jump, get afk() { return afk.on; },
@@ -905,7 +925,15 @@ window.G = G; G.ui = ui;
   }
 }
 refreshPlots();
-if (!S.named && !DEMO && !Q.get('auto')) setTimeout(() => ui.openWelcome(), 600);
+// при входе — экран выбора аккаунта (если уже кто-то играл); новый аккаунт — сразу «придумай ник»
+{
+  let skip = false; try { skip = sessionStorage.getItem('eggtoss.skipacc') === '1'; sessionStorage.removeItem('eggtoss.skipacc'); } catch (e) { }
+  const anySaved = Array.from({ length: ACC_N }, (_, k) => readAcc(k)).some(Boolean);
+  if (!DEMO && !Q.get('auto')) {
+    if (anySaved && !skip && S.named) setTimeout(() => ui.openAccounts(), 300);
+    else if (!S.named) setTimeout(() => ui.openWelcome(), 600);
+  }
+}
 
 // ---------- игровой цикл ----------
 let last = performance.now(), saveT = 0, coinT = 0, hudT = 0;

@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.3.3';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.3';
-import { trailPreview } from './trails.js?v=1.3.3';
-import { SFX } from './sfx.js?v=1.3.3';
+import * as D from './data.js?v=1.4.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.4.0';
+import { trailPreview } from './trails.js?v=1.4.0';
+import { SFX } from './sfx.js?v=1.4.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -95,7 +95,7 @@ export class UI {
     app.append(this.tl, this.top, this.tr, this.upg, this.jumpBtn, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
     this.lastRefresh = 0;
   }
-  isOpen() { return !!this.sheet || !!this.resEl; }
+  isOpen() { return !!this.sheet || !!this.resEl || !!this.accEl; }
 
   update() {
     const G = this.G, S = G.S;
@@ -669,6 +669,31 @@ export class UI {
     });
   }
 
+  // ---------- аккаунты ----------
+  // экран при входе: 3 места — тот, за кого играешь, и плюсики для новых аккаунтов
+  openAccounts() {
+    const G = this.G;
+    this.close(); this.closeAccounts();
+    const scr = el('div', 'acc-screen');
+    scr.innerHTML = `<div class="acc-logo">Яйцеброс</div><div class="acc-sub">Выбери, за кого играть</div>`;
+    const row = el('div', 'acc-row');
+    for (const a of G.accounts()) {
+      const c = el('button', 'acc-card' + (a.exists ? '' : ' empty') + (a.current ? ' cur' : ''));
+      if (a.exists) {
+        c.innerHTML = `<div class="acc-ava" style="--sh:${esc(a.shirt || '#3fa9f5')}"><i></i><b></b></div><div class="acc-nm">${esc(a.name)}</div>
+          <div class="acc-st">${IC.coin}<span>${D.fmt(a.coins)}</span></div><div class="acc-st">${IC.pawc}<span>${a.pets} питомцев</span></div><div class="acc-st">${IC.height}<span>рекорд ${D.fmtH(a.best)}</span></div>
+          <div class="acc-go">${a.current ? 'Играть дальше' : 'Играть'}</div>`;
+      } else {
+        c.innerHTML = `<div class="acc-plus">+</div><div class="acc-nm">Новый аккаунт</div><div class="acc-st"><span>Начать заново со своим ником</span></div>`;
+      }
+      c.onclick = () => { SFX.unlock(); SFX.click(); G.useAccount(a.slot); };
+      row.append(c);
+    }
+    scr.append(row);
+    document.body.append(scr); this.accEl = scr;
+  }
+  closeAccounts() { if (this.accEl) { this.accEl.remove(); this.accEl = null; } }
+
   // первый запуск: придумать ник
   openWelcome() {
     const G = this.G;
@@ -702,6 +727,8 @@ export class UI {
         b.append(r2);
         b.append(el('div', 'h4', 'Серверы'));
         const sb = el('button', 'btn blue', IC.right + '<span>Все серверы</span>'); sb.onclick = () => { SFX.click(); this.openServers(); }; b.append(sb);
+        b.append(el('div', 'h4', 'Аккаунты'));
+        const ab = el('button', 'btn blue', 'Сменить аккаунт'); ab.onclick = () => { SFX.click(); this.openAccounts(); }; b.append(ab);
         // переход в другую игру
         b.append(el('div', 'h4', 'Другие игры'));
         const gc = el('div', 'gamecard');
