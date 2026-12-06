@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.3.1';
-import * as M from './models.js?v=1.3.1';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.1';
-import { Particles, EggTrail } from './trails.js?v=1.3.1';
-import { Net, cleanName } from './net.js?v=1.3.1';
-import { UI } from './ui.js?v=1.3.1';
-import { SFX } from './sfx.js?v=1.3.1';
+import * as D from './data.js?v=1.3.2';
+import * as M from './models.js?v=1.3.2';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.3.2';
+import { Particles, EggTrail } from './trails.js?v=1.3.2';
+import { Net, cleanName } from './net.js?v=1.3.2';
+import { UI } from './ui.js?v=1.3.2';
+import { SFX } from './sfx.js?v=1.3.2';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -65,7 +65,7 @@ function buildMe() {
   me.label = M.textSprite(S.name, '#ffffff', 0.9); me.label.position.y = 2.15; me.obj.add(me.label);
 }
 buildMe();
-const cam = { yaw: 0, pitch: 0.42, dist: 12 };
+const cam = { yaw: 0, pitch: 0.36, dist: 7 }; // камера поближе к герою
 function spawnAtPlot() {
   const q = PLOT_POS[me.plot];
   me.pos.set(q.x + 3, 0, q.z + q.side * 9.5);
@@ -240,7 +240,7 @@ function doThrow(p) {
   const lg = Math.log10(1 + h);
   fly = { h, t: 0, Tu: 1.2 + 0.5 * lg, Th: 0.35, Td: 0.85 + 0.32 * lg, b: 0, from: egg.position.clone(), land, maxB: D.biomeAt(h), spin: (Math.random() - 0.5) * 8 };
   trail.set(S.trail);
-  mode = 'fly'; me.anim = 3; me.animT = 0.45; SFX.whoosh();
+  mode = 'fly'; me.anim = 3; me.animT = 0.45; SFX.whoosh(); fly.snd = SFX.flyStart(h);
   if (perfect) ui.toast('ИДЕАЛЬНЫЙ БРОСОК!', 'big', '#fff36b');
   net.send({ t: 'T', h: Math.round(h), tr: S.trail });
   if (h > S.best) S.best = h;
@@ -252,6 +252,9 @@ function updateFly(dt) {
   if (f.t < f.Tu) { const u = f.t / f.Tu; a = f.h * (1 - (1 - u) * (1 - u)); rising = true; }
   else if (f.t < f.Tu + f.Th) a = f.h;
   else { const u = Math.min(1, (f.t - f.Tu - f.Th) / f.Td); a = f.h * (1 - u * u); if (u >= 1) done = true; }
+  // звук полёта: выше — круче (только звук, ни на что не влияет)
+  SFX.flyUpdate(f.snd, a, rising, dt);
+  if (!rising && !f.apexSnd) { f.apexSnd = true; SFX.flyApex(f.snd); }
   const tt = Math.min(1, f.t / (f.Tu + f.Th + f.Td));
   const vis = a < 1 ? 2.2 * a + 0.0 : 2.2 + 22 * Math.log(1 + a / 8);
   egg.position.set(f.from.x + (f.land.x - f.from.x) * tt, Math.max(0, done ? 0 : vis), f.from.z + (f.land.z - f.from.z) * tt);
@@ -279,7 +282,7 @@ function updateFly(dt) {
 }
 function lighten(hex) { return '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.35).getHexString(); }
 function landEgg() {
-  mode = 'land'; ui.altitude(null); W.setAltitude(0); SFX.land();
+  mode = 'land'; ui.altitude(null); W.setAltitude(0); SFX.flyEnd(fly && fly.snd); SFX.land();
   egg.position.copy(fly.land); egg.rotation.set(0, 0, 0);
   burst(egg.position, 20, ['#d9c49a', '#ffffff'], 3);
   const luck = totalLuck(), b = fly.maxB;
@@ -403,6 +406,7 @@ function endHatch(choice, weak) {
   S.pets.push(h.final); save();
 }
 function cleanupHatch() {
+  if (fly && fly.snd) SFX.flyEnd(fly.snd);
   if (egg) { scene.remove(egg); egg = null; }
   hatch = null; fly = null;
 }
@@ -528,7 +532,7 @@ const endPtr = e => {
   if (t && e.type === 'pointerup' && performance.now() - t.t < 350 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 14) onTap(e.clientX, e.clientY);
 };
 cvs.addEventListener('pointerup', endPtr); cvs.addEventListener('pointercancel', endPtr);
-cvs.addEventListener('wheel', e => { cam.dist = Math.max(5, Math.min(26, cam.dist * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); }, { passive: false });
+cvs.addEventListener('wheel', e => { cam.dist = Math.max(3.5, Math.min(22, cam.dist * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); }, { passive: false });
 const ray = new THREE.Raycaster();
 function onTap(x, y) {
   if (mode === 'crack' || mode === 'reveal') { hatchTap(); return; }

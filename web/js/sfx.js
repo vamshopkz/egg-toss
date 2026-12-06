@@ -31,4 +31,83 @@ export const SFX = {
     for (let i = 0; i < 3 + r * 2; i++) this.tone(base * Math.pow(1.122, i), 0.2, 'triangle', 0.14, 0, i * 0.08);
   },
   run() { this.tone(120, 0.05, 'sine', 0.05); },
+
+  // ---------- звук полёта яйца ----------
+  // Чем выше летит яйцо, тем круче звук; выше 200 м — фанфары, гул ракеты, звоны, «пиу», хор.
+  // Только для красоты: ни на шанс, ни на что другое звук не влияет.
+  flyStart(h) {
+    if (!on || !ctx) return null;
+    const t = ctx.currentTime, tier = h < 15 ? 0 : h < 60 ? 1 : h < 200 ? 2 : 3;
+    const F = { h, tier, nodes: [], marks: 0, apex: false, laserT: 0.4, ended: false };
+    const out = ctx.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(1, t + 0.08); out.connect(ctx.destination); F.out = out;
+    // свист: чем выше яйцо, тем выше тон
+    const wh = ctx.createOscillator(), wg = ctx.createGain();
+    wh.type = tier >= 2 ? 'triangle' : 'sine'; wh.frequency.setValueAtTime(260, t);
+    wg.gain.setValueAtTime([0.04, 0.06, 0.07, 0.08][tier], t);
+    wh.connect(wg); wg.connect(out); wh.start(t); F.wh = wh; F.nodes.push(wh);
+    if (tier >= 1) { // ветер
+      const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), ng = ctx.createGain();
+      s.buffer = b; s.loop = true; bp.type = 'bandpass'; bp.frequency.value = 600; bp.Q.value = 0.8; ng.gain.value = 0.1;
+      s.connect(bp); bp.connect(ng); ng.connect(out); s.start(t); F.bp = bp; F.ng = ng; F.nodes.push(s);
+    }
+    if (tier >= 2) { // второй голос — красивее
+      const o2 = ctx.createOscillator(), g2 = ctx.createGain();
+      o2.type = 'triangle'; o2.frequency.setValueAtTime(390, t); g2.gain.value = 0.035;
+      o2.connect(g2); g2.connect(out); o2.start(t); F.wh2 = o2; F.nodes.push(o2);
+    }
+    if (tier >= 3) { // гул ракеты
+      const r = ctx.createOscillator(), lp = ctx.createBiquadFilter(), rg = ctx.createGain();
+      r.type = 'sawtooth'; r.frequency.value = 48; lp.type = 'lowpass'; lp.frequency.value = 180; rg.gain.value = 0.15;
+      r.connect(lp); lp.connect(rg); rg.connect(out); r.start(t); F.rumG = rg; F.nodes.push(r);
+      [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.16, 'square', 0.045, 0, i * 0.05));
+    }
+    if (tier === 0) this.tone(320, 0.35, 'sine', 0.1, 1.8);
+    return F;
+  },
+  flyUpdate(F, a, rising, dt) {
+    if (!F || !ctx || F.ended) return;
+    const t = ctx.currentTime, lg = Math.log10(1 + Math.max(0, a));
+    const f = 220 + lg * [60, 120, 170, 220][F.tier] - (rising ? 0 : 40);
+    F.wh.frequency.setTargetAtTime(f, t, 0.05);
+    if (F.wh2) F.wh2.frequency.setTargetAtTime(f * 1.5, t, 0.05);
+    if (F.bp) { F.bp.frequency.setTargetAtTime(500 + lg * 500, t, 0.1); F.ng.gain.setTargetAtTime(rising ? 0.08 + 0.03 * F.tier : 0.06, t, 0.1); }
+    if (F.rumG) F.rumG.gain.setTargetAtTime(rising ? 0.15 : 0.03, t, 0.2);
+    // отметки высоты — звон
+    const marks = F.tier >= 3 ? [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000] : F.tier === 2 ? [25, 50, 100, 150] : F.tier === 1 ? [30] : [];
+    while (rising && F.marks < marks.length && a >= marks[F.marks]) { this.chime(F.marks, F.tier); F.marks++; }
+    // выше 1 км — космические «пиу», выше 10 км — ещё и звёздный звон
+    if (F.tier >= 3 && a > 1000) { F.laserT -= dt; if (F.laserT <= 0) { F.laserT = 0.25 + Math.random() * 0.5; this.tone(1400 + Math.random() * 1200, 0.18, 'square', 0.035, 0.25); } }
+    if (F.tier >= 3 && a > 10000 && Math.random() < dt * 3) this.tone(2000 + Math.random() * 2000, 0.3, 'sine', 0.045);
+  },
+  chime(i, tier) {
+    const base = [784, 880, 988, 1047, 1175, 1319, 1568, 1760, 2093][i % 9] / (tier < 3 ? 1.5 : 1);
+    this.tone(base, 0.25, 'triangle', 0.09); this.tone(base * 1.25, 0.25, 'triangle', 0.07, 0, 0.06); this.tone(base * 1.5, 0.3, 'triangle', 0.06, 0, 0.12);
+  },
+  flyApex(F) {
+    if (!F || F.apex || F.ended) return; F.apex = true;
+    if (F.tier === 1) this.tone(880, 0.2, 'triangle', 0.09);
+    if (F.tier === 2) [659, 784, 988].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.09, 0, i * 0.07));
+    if (F.tier === 3) {
+      [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.45, 'square', 0.045, 0, i * 0.08));
+      this.tone(80, 0.6, 'sine', 0.28, 0.4); this.noise(0.6, 0.18, 200);
+      if (F.h > 10000) this.choir(F.h > 40000 ? 1.5 : 1);
+    }
+  },
+  // «ааа» — хор из нескольких голосов (очень высокие броски)
+  choir(k = 1) {
+    if (!on || !ctx) return;
+    const t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.2;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.1, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2 * k);
+    f.connect(g); g.connect(ctx.destination);
+    for (const fr of [262, 330, 392, 523]) for (const d of [-5, 5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + 2.3 * k); }
+  },
+  flyEnd(F) {
+    if (!F || !ctx || F.ended) return; F.ended = true;
+    const t = ctx.currentTime;
+    F.out.gain.cancelScheduledValues(t); F.out.gain.setTargetAtTime(0.0001, t, 0.06);
+    F.nodes.forEach(n => { try { n.stop(t + 0.5); } catch (e) { } });
+  },
 };

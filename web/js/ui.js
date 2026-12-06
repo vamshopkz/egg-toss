@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.3.1';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.1';
-import { trailPreview } from './trails.js?v=1.3.1';
-import { SFX } from './sfx.js?v=1.3.1';
+import * as D from './data.js?v=1.3.2';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.3.2';
+import { trailPreview } from './trails.js?v=1.3.2';
+import { SFX } from './sfx.js?v=1.3.2';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
