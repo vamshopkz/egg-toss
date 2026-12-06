@@ -73,8 +73,12 @@ button { font-family: inherit; cursor: pointer; }
 .meter { position: fixed; z-index: 6; left: 50%; bottom: calc(146px + var(--safe-b)); transform: translateX(-50%); width: min(340px, 86vw); display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .meter.on { display: flex; }
 .meter .bar { width: 100%; height: 26px; border-radius: 13px; border: 3px solid #fff; background: linear-gradient(90deg, #9ad46a, #ffd23f 55%, #ff8a1c 80%, #ff4a7a); position: relative; box-shadow: 0 4px 10px rgba(0,0,0,.25); }
-.meter .bar b { position: absolute; top: -9px; width: 10px; height: 38px; margin-left: -5px; border-radius: 5px; background: #fff; border: 3px solid var(--ink); }
-.meter .lbl { font-weight: 900; color: #fff; font-size: 19px; text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 8px rgba(0,0,0,.3); text-align: center; }
+.meter .bar b { position: absolute; top: -26px; width: 0; height: 0; margin-left: -14px; border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 22px solid #fff; filter: drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 0 2px var(--ink)); }
+.meter .bar b::after { content: ''; position: absolute; left: -2px; top: 0; width: 4px; height: 30px; background: #fff; box-shadow: 0 0 0 2px var(--ink); border-radius: 2px; }
+.meter.stop .bar b { border-top-color: #ff4a7a; animation: pop .45s ease-in-out; }
+.meter.stop .bar b::after { background: #ff4a7a; }
+.throw.aim span::after { content: '!'; }
+.meter .lbl { margin-bottom: 18px; font-weight: 900; color: #fff; font-size: 19px; text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 0 8px rgba(0,0,0,.3); text-align: center; }
 .meter .lbl small { display: block; font-size: 14px; opacity: .95; }
 
 .ctx { position: fixed; z-index: 6; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); display: none; }
@@ -265,4 +269,71 @@ button { font-family: inherit; cursor: pointer; }
   .banner { top: 26%; font-size: clamp(30px, 6vw, 48px); }
   .sheet-h { padding: 8px 10px 8px 16px; font-size: 20px; }
   .sheet-h .x { width: 40px; height: 40px; }
+}
+
+/* нижняя панель: инвентарь (7 клеток) → рюкзак → бросок */
+.dock { position: fixed; z-index: 6; left: 50%; bottom: calc(12px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; }
+.dock .throw { position: static; transform: none; flex: none; }
+.dock .throw:active { transform: translateY(4px); }
+.slots { display: flex; gap: 5px; padding: 6px; background: rgba(20, 24, 60, .5); border-radius: 18px; backdrop-filter: blur(4px); }
+.slot { position: relative; width: 58px; height: 58px; padding: 0; border-radius: 13px; border: 3px solid rgba(255,255,255,.85); background: rgba(255,255,255,.88); box-shadow: 0 3px 0 rgba(0,0,0,.2); overflow: hidden; }
+.slot.empty { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.45); box-shadow: none; }
+.slot img { width: 100%; height: 100%; object-fit: contain; }
+.slot i { position: absolute; left: 4px; top: 1px; font-style: normal; font-weight: 900; font-size: 11px; color: #5a5f7a; z-index: 1; }
+.slot.empty i { color: rgba(255,255,255,.8); }
+.slot.r1 { border-color: #2ee59d; } .slot.r2 { border-color: #ffcc33; } .slot.r3 { border-color: #7fe8ff; } .slot.r4 { border-color: #ff4dff; background: linear-gradient(135deg, #ffe0e0, #fff6c8, #e0ffe8, #e0f0ff, #ffe0ff); }
+.bagbtn { position: relative; width: 70px; height: 70px; padding: 0; border-radius: 18px; flex-direction: column; gap: 0; font-size: 12px; }
+.bagbtn .ic { width: 34px; height: 34px; }
+.bagbtn .cnt { position: absolute; top: -9px; right: -9px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; background: var(--purple); border: 3px solid #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.slotmenu { position: fixed; z-index: 8; transform: translateX(-50%); width: 230px; background: var(--panel); border: 4px solid #fff; border-radius: 18px; padding: 8px; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,.18), 0 12px 24px rgba(0,0,0,.3); display: none; }
+.slotmenu.on { display: block; animation: up .2s; }
+.slotmenu .nm { font-weight: 900; font-size: 15px; line-height: 1.15; }
+.slotmenu .sub { font-weight: 800; font-size: 12px; color: #5a5f7a; margin: 2px 0 6px; }
+.slotmenu .btns { display: flex; flex-direction: column; gap: 6px; }
+.slotmenu .btn { min-height: 38px; font-size: 14px; padding: 6px 10px; border-radius: 12px; }
+
+/* АФК */
+.afkbtn { position: fixed; z-index: 6; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translateX(-50%); display: none; font-size: 20px; padding: 10px 22px; }
+.afkbtn.on { display: inline-flex; animation: pop 1.4s infinite; }
+.afkbtn .ic { width: 30px; height: 30px; }
+.afk { position: fixed; z-index: 15; left: 50%; top: calc(12px + var(--safe-t)); transform: translateX(-50%); width: min(460px, 92vw); background: rgba(20, 24, 60, .82); border: 3px solid rgba(255,255,255,.6); border-radius: 22px; padding: 12px 14px; color: #fff; text-align: center; display: none; }
+.afk.on { display: block; }
+.afk-t { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 30px; font-weight: 900; }
+.afk-t .ic { width: 34px; height: 34px; }
+.afk-s { font-weight: 800; font-size: 14px; opacity: .9; margin: 2px 0 6px; }
+.afk-n { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-weight: 800; font-size: 15px; margin-bottom: 10px; }
+.afk-n b { color: #fff36b; }
+.afk .btn { min-height: 44px; }
+.afk.on ~ .hud-tl, .afk.on ~ .upg { opacity: .35; }
+
+/* ларёк продажи и рекорды */
+.sheet-h.green { background: repeating-linear-gradient(90deg, var(--green) 0 40px, #5cd68a 40px 80px); }
+.rtable { display: flex; flex-direction: column; gap: 5px; }
+.rrow { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; background: #fff; border: 3px solid var(--panel-line); border-radius: 14px; padding: 6px 12px; font-weight: 800; font-size: 16px; }
+.rrow .pl { font-size: 18px; color: #7a7f99; }
+.rrow .rn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rrow .rv { font-weight: 900; color: var(--purple); }
+.rrow.top1 { border-color: #ffcc33; background: #fff6d6; } .rrow.top1 .pl { color: #e0a100; }
+.rrow.top2 { border-color: #c8cfdc; } .rrow.top2 .pl { color: #8a93a6; }
+.rrow.top3 { border-color: #e0915a; } .rrow.top3 .pl { color: #c96a2a; }
+.rrow.me { border-color: var(--green); background: #e9fff2; }
+
+@media (max-height: 480px) {
+  .dock { gap: 6px; bottom: calc(6px + var(--safe-b)); }
+  .slots { gap: 4px; padding: 4px; border-radius: 14px; }
+  .slot { width: 46px; height: 46px; border-radius: 10px; border-width: 2px; }
+  .bagbtn { width: 54px; height: 54px; font-size: 10px; border-radius: 14px; }
+  .bagbtn .ic { width: 26px; height: 26px; }
+  .dock .throw { width: 84px; height: 84px; font-size: 13px; }
+  .dock .throw .ic { width: 36px; height: 36px; }
+  .afkbtn { bottom: calc(102px + var(--safe-b)); font-size: 17px; }
+  .meter { bottom: calc(100px + var(--safe-b)); }
+  .ctx { bottom: calc(100px + var(--safe-b)); }
+  .afk { padding: 8px 10px; }
+  .afk-t { font-size: 22px; }
+}
+@media (max-width: 700px) and (min-height: 481px) {
+  .slot { width: 42px; height: 42px; }
+  .bagbtn { width: 54px; height: 54px; font-size: 10px; }
+  .dock .throw { width: 86px; height: 86px; font-size: 13px; }
 }

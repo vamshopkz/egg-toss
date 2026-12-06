@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.0.2';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.1.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -975,21 +975,82 @@ export function setSign(sign, text, color = '#ffffff') {
 }
 
 // ---------- ларёк со следами ----------
-export function makeStall() {
+// ларёк: kind 'trail' — следы (розовый), 'sell' — продажа питомцев (зелёный)
+export function makeStall(kind = 'trail') {
   const P = new Parts(), g = new THREE.Group();
+  const col = kind === 'sell' ? '#2ecc71' : '#ff4a7a', title = kind === 'sell' ? 'ПРОДАТЬ ПИТОМЦЕВ' : 'ЛАРЁК СЛЕДОВ';
   P.box('#f2e2c4', [0, 1.0, 0], [4.2, 2.0, 3.0]);
   P.box('#8b5a2b', [0, 0.95, 1.52], [3.6, 0.12, 0.5]);
   P.box('#a8743f', [0, 0.45, 1.45], [3.6, 0.9, 0.3]);
   for (const sx of [-1, 1]) P.cyl('#8b5a2b', [sx * 1.95, 1.35, 1.75], 0.07, 0.07, 2.7);
-  for (let k = 0; k < 8; k++) P.box(k % 2 ? '#ffffff' : '#ff4a7a', [-1.9 + k * 0.543 + 0.27, 2.75, 1.25], [0.543, 0.08, 1.4], [0.35, 0, 0]);
-  for (let k = 0; k < 8; k++) P.cone(k % 2 ? '#ffffff' : '#ff4a7a', [-1.9 + k * 0.543 + 0.27, 2.42, 1.98], 0.27, 0.3, [PI, 0, 0], 3);
-  P.box('#ff4a7a', [0, 2.15, -0.2], [4.3, 0.2, 3.1]);
+  for (let k = 0; k < 8; k++) P.box(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.75, 1.25], [0.543, 0.08, 1.4], [0.35, 0, 0]);
+  for (let k = 0; k < 8; k++) P.cone(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.42, 1.98], 0.27, 0.3, [PI, 0, 0], 3);
+  P.box(col, [0, 2.15, -0.2], [4.3, 0.2, 3.1]);
   P.box('#6b4020', [0, 0.65, 1.0], [0.9, 1.3, 0.05]);
-  for (let k = 0; k < 6; k++) P.sph('g:' + RB[k], [-1.6 + k * 0.64, 1.25, 1.62], 0.1, null, 8);
-  for (let k = 0; k < 5; k++) P.star('g:' + RB[(k + 2) % 7], [-1.4 + k * 0.7, 1.6, 1.0], 0.14);
+  if (kind === 'sell') {
+    // монетки и весы на прилавке
+    for (let k = 0; k < 5; k++) P.cyl('#ffcc33', [-1.4 + k * 0.12, 1.05 + k * 0.035, 1.55], 0.13, 0.13, 0.035, null, 14);
+    P.cyl('#ffcc33', [1.2, 1.06, 1.5], 0.16, 0.16, 0.04, null, 14); P.cyl('#ffcc33', [1.2, 1.1, 1.5], 0.16, 0.16, 0.04, null, 14);
+    P.cyl('#9aa3b5', [0.4, 1.3, 1.5], 0.03, 0.03, 0.6); P.box('#9aa3b5', [0.4, 1.6, 1.5], [0.9, 0.04, 0.04]);
+    for (const sx of [-1, 1]) P.cyl('#c8cfdc', [0.4 + sx * 0.42, 1.45, 1.5], 0.16, 0.12, 0.06, null, 12);
+    for (let k = 0; k < 5; k++) P.sph('g:#ffd23f', [-1.6 + k * 0.8, 1.6, 1.0], 0.09, null, 8);
+  } else {
+    for (let k = 0; k < 6; k++) P.sph('g:' + RB[k], [-1.6 + k * 0.64, 1.25, 1.62], 0.1, null, 8);
+    for (let k = 0; k < 5; k++) P.star('g:' + RB[(k + 2) % 7], [-1.4 + k * 0.7, 1.6, 1.0], 0.14);
+  }
   const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
-  const sign = textSprite('ЛАРЁК СЛЕДОВ', '#fff36b', 2.2, 'rgba(255,74,122,0.92)');
+  const sign = textSprite(title, '#fff36b', 2.2, kind === 'sell' ? 'rgba(30,156,82,0.92)' : 'rgba(255,74,122,0.92)');
   sign.position.set(0, 3.55, 1.2); g.add(sign);
   return g;
+}
+
+// ---------- таблица рекордов посередине карты ----------
+export function makeBoard() {
+  const g = new THREE.Group(), P = new Parts();
+  const W = 7.2, H = 4.6, y0 = 1.6;
+  for (const sx of [-1, 1]) { P.cyl('#8b5a2b', [sx * (W / 2 + 0.1), (y0 + H) / 2, 0], 0.16, 0.2, y0 + H + 0.2, null, 10); P.sph('#ffcc33', [sx * (W / 2 + 0.1), y0 + H + 0.25, 0], 0.26, null, 10); }
+  P.box('#6b4020', [0, y0 + H / 2, 0], [W + 0.5, H + 0.5, 0.22]);
+  P.box('#ffcc33', [0, y0 + H + 0.32, 0], [W + 0.7, 0.18, 0.3]);
+  crown(P, [0, y0 + H + 0.38, 0], 0.9, 1.6);
+  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  m.castShadow = true; m.receiveShadow = true; g.add(m);
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 660;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); front.position.set(0, y0 + H / 2, 0.115); g.add(front);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); back.rotation.y = PI; back.position.set(0, y0 + H / 2, -0.115); g.add(back);
+  g.userData = { cv, tex, W };
+  drawBoard(g, [], null);
+  return g;
+}
+// rows: [{n, v}] уже отсортированы; me — мой id, чтобы подсветить
+export function drawBoard(board, rows, myRow) {
+  const { cv, tex } = board.userData, x = cv.getContext('2d'), Wc = cv.width, Hc = cv.height;
+  const gr = x.createLinearGradient(0, 0, 0, Hc); gr.addColorStop(0, '#1b2a6a'); gr.addColorStop(1, '#3b1a6b');
+  x.fillStyle = gr; x.fillRect(0, 0, Wc, Hc);
+  x.textBaseline = 'middle';
+  x.fillStyle = '#fff36b'; x.font = '900 64px Nunito, Arial, sans-serif'; x.textAlign = 'center';
+  x.fillText('ТАБЛИЦА РЕКОРДОВ', Wc / 2, 52);
+  x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '800 30px Nunito, Arial, sans-serif';
+  x.fillText('лучший бросок яйца · нажми, чтобы увидеть всех', Wc / 2, 102);
+  const medal = ['#ffcc33', '#d8dde6', '#e0915a'];
+  const n = Math.min(10, rows.length);
+  if (!n) { x.fillStyle = '#ffffff'; x.font = '800 40px Nunito, Arial, sans-serif'; x.fillText('Пока пусто — брось яйцо первым!', Wc / 2, Hc / 2); }
+  for (let k = 0; k < n; k++) {
+    const r = rows[k], y = 150 + k * 47, mine = myRow && r.id === myRow;
+    if (mine) { x.fillStyle = 'rgba(46,204,113,0.35)'; x.fillRect(30, y - 22, Wc - 60, 44); }
+    else if (k % 2) { x.fillStyle = 'rgba(255,255,255,0.06)'; x.fillRect(30, y - 22, Wc - 60, 44); }
+    x.textAlign = 'left';
+    x.fillStyle = medal[k] || '#ffffff'; x.font = '900 36px Nunito, Arial, sans-serif'; x.fillText((k + 1) + '.', 50, y);
+    x.fillStyle = mine ? '#7dffc6' : '#ffffff'; x.font = '900 36px Nunito, Arial, sans-serif';
+    let name = r.n; while (x.measureText(name).width > 560 && name.length > 3) name = name.slice(0, -1);
+    x.fillText(name, 130, y);
+    x.textAlign = 'right'; x.fillStyle = '#fff36b'; x.fillText(r.v, Wc - 50, y);
+  }
+  if (myRow && rows.length > 10) {
+    const k = rows.findIndex(r => r.id === myRow);
+    if (k >= 10) { x.textAlign = 'center'; x.fillStyle = '#7dffc6'; x.font = '900 32px Nunito, Arial, sans-serif'; x.fillText(`Ты на ${k + 1} месте: ${rows[k].v}`, Wc / 2, Hc - 26); }
+  }
+  tex.needsUpdate = true;
 }

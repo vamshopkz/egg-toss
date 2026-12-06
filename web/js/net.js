@@ -12,7 +12,7 @@ function varLen(n) { const out = []; do { let d = n % 128; n = Math.floor(n / 12
 function packet(type, body) { return new Uint8Array([type, ...varLen(body.length), ...body]); }
 
 class Link {
-  constructor(url, net) { this.url = url; this.net = net; this.buf = new Uint8Array(0); this.ok = false; this.subs = new Set(); this.pid = 1; this.connect(); }
+  constructor(url, net) { this.url = url; this.net = net; this.buf = new Uint8Array(0); this.ok = false; this.subs = new Set(); this.pid = 1; this.q = []; this.connect(); }
   connect() {
     let ws; try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { return this.retry(); }
     this.ws = ws; ws.binaryType = 'arraybuffer';
@@ -32,6 +32,7 @@ class Link {
       if (type === 2) {
         this.ok = true; this.ping = setInterval(() => this.raw(new Uint8Array([0xC0, 0])), 25000);
         for (const t of this.subs) this.sendSub(t, true);
+        const q = this.q; this.q = []; q.forEach(p => this.raw(p));
         this.net.onLink();
       } else if (type === 3) {
         const tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl)); let off = 2 + tl; if ((b[0] >> 1) & 3) off += 2;
@@ -43,7 +44,7 @@ class Link {
   sendSub(t, on) { const id = (this.pid = (this.pid % 60000) + 1); this.raw(on ? packet(0x82, [id >> 8, id & 255, ...strBytes(t), 0]) : packet(0xA2, [id >> 8, id & 255, ...strBytes(t)])); }
   sub(t) { this.subs.add(t); if (this.ok) this.sendSub(t, true); }
   unsub(t) { this.subs.delete(t); if (this.ok) this.sendSub(t, false); }
-  pub(t, s, retain) { this.raw(packet(retain ? 0x31 : 0x30, [...strBytes(t), ...enc.encode(s)])); }
+  pub(t, s, retain) { const p = packet(retain ? 0x31 : 0x30, [...strBytes(t), ...enc.encode(s)]); if (retain && !this.ok) { this.q.push(p); return; } this.raw(p); }
 }
 
 export class Net {
@@ -51,13 +52,16 @@ export class Net {
     this.id = myId; this.links = []; this.server = null; this.seen = {}; this.hb = {}; this.seq = 0;
     this.custom = {}; // серверы, которые добавили игроки: id → {id, name, by, ts}
     this.onServers = () => { };
+    this.recs = {}; // рекорды всех, кто когда-либо играл: id → {id, n, best, coins, pets, found, ts}
+    this.onRecs = () => { };
+    this.onGift = () => { };
     this.on = () => { }; // (msg) — сообщения с текущего сервера
     this.onReady = () => { };
   }
   start() {
     if (this.links.length || !('WebSocket' in window)) return;
     this.links = BROKERS.map(u => new Link(u, this));
-    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); });
+    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'gift/+'); });
   }
   get online() { return this.links.some(l => l.ok); }
   onLink() { this.onReady(); }
@@ -79,6 +83,8 @@ export class Net {
   receive(topic, text) {
     if (text.length > 20000) return;
     if (topic.startsWith(ROOT + 'srv/')) { this.gotServer(topic.slice(ROOT.length + 4), text); return; }
+    if (topic.startsWith(ROOT + 'rec/')) { this.gotRec(topic.slice(ROOT.length + 4), text); return; }
+    if (topic.startsWith(ROOT + 'gift/')) { this.gotGift(topic.slice(ROOT.length + 5), text); return; }
     let m; try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m.id !== 'string' || m.id === this.id || m.id.length > 20) return;
     if (topic === ROOT + 'hb') { this.hb[m.id] = { s: m.s, n: cleanName(m.n) ? String(m.n).slice(0, 16) : 'Игрок', at: performance.now() }; return; }
@@ -110,6 +116,39 @@ export class Net {
     if (!o || o.id !== id || typeof o.n !== 'string' || !cleanName(o.n) || !cleanName(o.by)) return;
     this.custom[id] = { id, name: o.n.slice(0, 20), by: String(o.by || 'Игрок').slice(0, 16), ts: +o.ts || 0 };
     this.onServers();
+  }
+  // ---------- таблица рекордов ----------
+  // у каждого игрока своя запись (retained), поэтому видно всех, кто когда-либо играл
+  publishRec(r) {
+    const o = { id: this.id, n: String(r.n || 'Игрок').slice(0, 16), best: Math.round(r.best || 0), coins: Math.floor(r.coins || 0), pets: r.pets | 0, found: r.found | 0, ts: Date.now() };
+    this.recs[this.id] = o;
+    this.links.forEach(l => l.pub(ROOT + 'rec/' + this.id, JSON.stringify(o), true));
+    this.onRecs();
+  }
+  gotRec(id, text) {
+    if (!/^[a-z0-9]{4,20}$/.test(id)) return;
+    if (!text) { delete this.recs[id]; this.onRecs(); return; }
+    let o; try { o = JSON.parse(text); } catch (e) { return; }
+    if (!o || o.id !== id || !cleanName(o.n)) return;
+    const old = this.recs[id]; if (old && old.ts > o.ts) return;
+    this.recs[id] = { id, n: String(o.n).slice(0, 16), best: Math.max(0, +o.best || 0), coins: Math.max(0, +o.coins || 0), pets: Math.max(0, o.pets | 0), found: Math.max(0, o.found | 0), ts: +o.ts || 0 };
+    this.onRecs();
+  }
+  // ---------- подарки по нику ----------
+  // подарок лежит на сервере, пока его не заберёт первый игрок с этим ником
+  static nick(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]/g, ''); }
+  sendGift(nick, pets, note) {
+    const to = Net.nick(nick), gid = 'g' + Math.random().toString(36).slice(2, 10);
+    const o = { gid, to, pets, note: String(note || '').slice(0, 80), ts: Date.now() };
+    this.links.forEach(l => l.pub(ROOT + 'gift/' + gid, JSON.stringify(o), true));
+    return gid;
+  }
+  clearGift(gid) { this.links.forEach(l => l.pub(ROOT + 'gift/' + gid, '', true)); }
+  gotGift(gid, text) {
+    if (!/^g[a-z0-9]{4,16}$/.test(gid) || !text) return;
+    let o; try { o = JSON.parse(text); } catch (e) { return; }
+    if (!o || o.gid !== gid || typeof o.to !== 'string' || !Array.isArray(o.pets)) return;
+    this.onGift(o);
   }
   // кто сейчас на каком сервере (видно за последние 15 секунд)
   counts() {

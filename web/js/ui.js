@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.0.2';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.0.2';
-import { trailPreview } from './trails.js?v=1.0.2';
-import { SFX } from './sfx.js?v=1.0.2';
+import * as D from './data.js?v=1.1.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.1.0';
+import { trailPreview } from './trails.js?v=1.1.0';
+import { SFX } from './sfx.js?v=1.1.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -20,6 +20,9 @@ export const IC = {
   star: '<svg class="ic" viewBox="0 0 32 32"><path d="M16 2.5l4.1 8.6 9.4 1.2-6.9 6.5 1.8 9.3L16 23.6l-8.4 4.5 1.8-9.3-6.9-6.5 9.4-1.2z" fill="#ffd23f" stroke="#e0a100" stroke-width="2" stroke-linejoin="round"/></svg>',
   shop: '<svg class="ic" viewBox="0 0 32 32"><path d="M4 12h24v16H4z" fill="#fff"/><path d="M3 5h26l-2 8H5z" fill="#ff4a7a"/><path d="M9 5l-1 8M16 5v8M23 5l1 8" stroke="#fff" stroke-width="2.5"/><rect x="13" y="18" width="6" height="10" fill="#c42a55"/></svg>',
   right: '<svg class="ic" viewBox="0 0 32 32"><path d="M5 16h19M16 7l9 9-9 9" stroke="#fff" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bag: '<svg class="ic" viewBox="0 0 32 32"><path d="M11 9V7a5 5 0 0 1 10 0v2" stroke="#fff" stroke-width="3" fill="none"/><rect x="5" y="9" width="22" height="20" rx="6" fill="#fff"/><rect x="9" y="17" width="14" height="8" rx="3" fill="#ff8a1c"/><path d="M9 20h14" stroke="#c95f00" stroke-width="2"/></svg>',
+  moon: '<svg class="ic" viewBox="0 0 32 32"><path d="M21 4a12 12 0 1 0 7 19A10 10 0 0 1 21 4z" fill="#fff36b"/><circle cx="23" cy="9" r="1.6" fill="#fff"/><circle cx="27" cy="14" r="1.1" fill="#fff"/></svg>',
+  trophy: '<svg class="ic" viewBox="0 0 32 32"><path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffcc33"/><path d="M9 7H4c0 5 3 7 5 7M23 7h5c0 5-3 7-5 7" stroke="#ffcc33" stroke-width="2.5" fill="none"/><rect x="14" y="17" width="4" height="6" fill="#e0a100"/><rect x="9" y="23" width="14" height="5" rx="2" fill="#e0a100"/></svg>',
   swap: '<svg class="ic" viewBox="0 0 32 32"><path d="M6 11h17M18 5l6 6-6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 21H9M14 15l-6 6 6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   globe: '<svg class="ic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#fff" stroke-width="3"/><ellipse cx="16" cy="16" rx="6" ry="13" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M3 16h26M6 9h20M6 23h20" stroke="#fff" stroke-width="2.5"/></svg>',
 };
@@ -51,12 +54,28 @@ export class UI {
     this.upg = el('button', 'btn upg', IC.up + '<span class="dot">!</span>'); this.upg.title = 'Прокачка';
     this.upg.onclick = () => { SFX.click(); this.openUpgrades(); };
     // бросок
+    this.bar = el('div', 'dock');
+    this.slots = el('div', 'slots'); this.slotEls = [];
+    for (let k = 0; k < D.INV_SLOTS; k++) {
+      const s = el('button', 'slot', `<i>${k + 1}</i>`);
+      s.addEventListener('pointerdown', e => e.stopPropagation());
+      s.onclick = () => this.slotTap(k);
+      this.slots.append(s); this.slotEls.push(s);
+    }
+    this.bagBtn = el('button', 'btn orange bagbtn', IC.bag + '<span>Рюкзак</span><b class="cnt"></b>'); this.bagBtn.title = 'Рюкзак';
+    this.bagBtn.onclick = () => { SFX.click(); this.openBag(); };
+    this.slotMenu = el('div', 'slotmenu');
     this.thr = el('button', 'btn yellow throw', IC.egg + '<span>БРОСИТЬ</span>');
-    const down = e => { e.preventDefault(); this.thr.setPointerCapture?.(e.pointerId); G.startCharge(); };
-    const up = e => { e.preventDefault(); G.releaseCharge(); };
-    this.thr.addEventListener('pointerdown', down); this.thr.addEventListener('pointerup', up); this.thr.addEventListener('pointercancel', up);
+    this.bar.append(this.slots, this.bagBtn, this.thr);
+    this.invSig = '';
+    // АФК на дорожке
+    this.afkBtnEl = el('button', 'btn purple afkbtn', IC.moon + '<span>АФК</span>'); this.afkBtnEl.onclick = () => G.setAfk(true);
+    this.afkEl = el('div', 'afk', `<div class="afk-t">${IC.moon}<b>АФК</b></div><div class="afk-s">Телефон не уснёт. Ты бежишь по дорожке и копишь силу и деньги.</div><div class="afk-n"></div>`);
+    const ab = el('button', 'btn yellow', 'Выйти из АФК'); ab.onclick = () => G.setAfk(false); this.afkEl.append(ab);
+    // первое нажатие — шкала, второе (по кнопке или по экрану) — бросок
+    this.thr.addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode === 'charge') G.releaseCharge(); else G.startCharge(); });
     this.meterEl = el('div', 'meter', '<div class="lbl"></div><div class="bar"><b></b></div>');
-    this.ctxBtn = el('button', 'btn pink ctx', IC.shop + '<span>Зайти в ларёк</span>'); this.ctxBtn.onclick = () => G.goToStall();
+    this.ctxBtn = el('button', 'btn pink ctx', IC.shop + '<span>Зайти в ларёк</span>'); this.ctxBtn.onclick = () => { if (this.ctxKey) G.goToStall(this.ctxKey); };
     this.joyEl = el('div', 'joy', '<b></b>');
     this.joyHint = el('div', 'joyhint');
     this.toasts = el('div', 'toasts');
@@ -70,7 +89,7 @@ export class UI {
     this.tbtn.onclick = () => { if (this.tfn) this.tfn(); };
     this.askEl = el('div', 'ask');
     app.append(this.tbtn, this.askEl);
-    app.append(this.tl, this.top, this.tr, this.upg, this.thr, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
+    app.append(this.tl, this.top, this.tr, this.upg, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
     this.lastRefresh = 0;
   }
   isOpen() { return !!this.sheet || !!this.resEl; }
@@ -87,7 +106,22 @@ export class UI {
     const can = (S.pen < D.PEN_MAX && S.coins >= D.PEN_COST[S.pen]) || (S.tm < D.TM_MAX && S.coins >= D.TM_COST[S.tm]);
     this.upg.classList.toggle('can', can);
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
+    this.bar.style.display = busy || G.afk ? 'none' : '';
+    if (busy || G.afk) this.slotMenu.classList.remove('on');
     this.thr.style.display = busy ? 'none' : '';
+    // клетки инвентаря
+    const sig = S.inv.map(p => D.petKey(p) + ':' + p.r + ':' + (p.s || 1)).join('|') + '#' + S.bag.length;
+    if (sig !== this.invSig) {
+      this.invSig = sig;
+      this.slotEls.forEach((s, k) => {
+        const p = S.inv[k];
+        s.className = 'slot' + (p ? ' r' + p.r : ' empty');
+        s.innerHTML = `<i>${k + 1}</i>`;
+        if (p) { const img = el('img'); petThumb(p, img); s.append(img); }
+      });
+      const c = this.bagBtn.querySelector('.cnt'); c.textContent = S.bag.length ? (S.bag.length > 999 ? '999+' : S.bag.length) : ''; c.style.display = S.bag.length ? '' : 'none';
+      this.slotMenu.classList.remove('on');
+    }
     this.joyHint.style.visibility = busy ? 'hidden' : '';
     this.upg.style.display = busy ? 'none' : '';
     // сервер
@@ -121,12 +155,15 @@ export class UI {
     const f = el('div', 'float' + (cls ? ' ' + cls : ''), esc(text)); f.style.left = x + 'px'; f.style.top = y + 'px';
     document.body.append(f); setTimeout(() => f.remove(), 1000);
   }
-  meter(on, p, label, sub) {
+  meter(on, p, label, sub, stop) {
     this.meterEl.classList.toggle('on', !!on);
+    this.meterEl.classList.toggle('stop', !!stop);
+    this.thr.classList.toggle('aim', !!on && !stop);
     if (!on) return;
     this.meterEl.querySelector('b').style.left = (p * 100) + '%';
-    this.meterEl.querySelector('.lbl').innerHTML = `${esc(label)}<small>${esc(sub)} · отпусти!</small>`;
+    this.meterEl.querySelector('.lbl').innerHTML = stop ? `${esc(label)}<small>${esc(sub)} · бросаю!</small>` : `${esc(label)}<small>${esc(sub)} · нажми на экран!</small>`;
   }
+
   altitude(a, name) {
     this.altEl.classList.toggle('on', a !== null && a !== undefined);
     if (a === null || a === undefined) return;
@@ -139,7 +176,41 @@ export class UI {
     this.joyEl.style.left = (ox - 65) + 'px'; this.joyEl.style.top = (oy - 65) + 'px';
     this.joyEl.firstChild.style.transform = `translate(${dx}px, ${dy}px)`;
   }
-  ctx(on) { this.ctxBtn.classList.toggle('on', !!on); }
+  ctx(key) {
+    this.ctxBtn.classList.toggle('on', !!key);
+    if (key === this.ctxKey) return;
+    this.ctxKey = key;
+    if (key === 'sell') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Продать питомцев</span>'; }
+    else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
+  }
+  // ---------- клетки инвентаря ----------
+  slotTap(k) {
+    const G = this.G, S = G.S, p = S.inv[k], m = this.slotMenu;
+    SFX.click();
+    if (!p) { this.toast(S.bag.length ? 'Клетка пустая. Достань питомца из рюкзака' : 'Клетка пустая. Сюда попадают питомцы из вылупления и с фермы'); if (S.bag.length) this.openBag(); return; }
+    if (m.classList.contains('on') && m.dataset.k === String(k)) { m.classList.remove('on'); return; }
+    m.dataset.k = k; m.innerHTML = '';
+    m.append(el('div', 'nm', esc(D.petName(p))), el('div', 'sub', `+${D.fmt(D.petIncome(p))}/с · продать за ${D.fmt(D.sellPrice(p))}`));
+    const row = el('div', 'btns');
+    const full = S.pets.length >= D.penCap(S.pen);
+    const f = el('button', 'btn', full ? 'Ферма полная' : 'На ферму'); f.disabled = full;
+    f.onclick = () => { if (G.fromInv(k)) this.toast('Питомец на ферме!'); m.classList.remove('on'); };
+    const bg = el('button', 'btn orange', 'В рюкзак'); bg.onclick = () => { G.invToBag(k); this.toast('Убран в рюкзак'); m.classList.remove('on'); };
+    const d = el('button', 'btn gray', 'Удалить'); d.onclick = () => { if (!d.classList.contains('confirm')) { d.classList.add('confirm'); d.textContent = 'Точно?'; return; } G.deletePet('inv', k); m.classList.remove('on'); };
+    row.append(f, bg, d); m.append(row);
+    const r = this.slotEls[k].getBoundingClientRect();
+    m.style.left = Math.max(110, Math.min(innerWidth - 110, r.left + r.width / 2)) + 'px';
+    m.style.bottom = (innerHeight - r.top + 10) + 'px';
+    m.classList.add('on');
+  }
+  // ---------- АФК ----------
+  afkBtn(on) { this.afkBtnEl.classList.toggle('on', !!on); }
+  afk(on) { this.afkEl.classList.toggle('on', !!on); this.afkBtnEl.classList.remove('on'); }
+  afkStats(str, coins, secs, strPs, coinPs) {
+    const now = performance.now(); if (now - (this.afkT || 0) < 400) return; this.afkT = now;
+    const m = Math.floor(secs / 60), sec = Math.floor(secs % 60);
+    this.afkEl.querySelector('.afk-n').innerHTML = `<span>Время: <b>${m}:${String(sec).padStart(2, '0')}</b></span><span>Сила: <b>+${D.fmt(str)}</b> (+${D.fmt(strPs)}/с)</span><span>Деньги: <b>+${D.fmt(coins)}</b> (+${D.fmt(coinPs)}/с)</span>`;
+  }
 
   // ---------- обмен ----------
   tradeBtn(on, x, y, name, fn) {
@@ -207,7 +278,7 @@ export class UI {
     } else {
       const k = el('button', 'btn', `Заменить: ${esc(D.petName(o.weak))} (+${D.fmt(D.petIncome(o.weak))}/с)`); k.onclick = () => done('replace'); bt.append(k);
     }
-    if (!o.invFull) { const iv = el('button', 'btn blue', 'В инвентарь'); iv.onclick = () => done('inv'); bt.append(iv); }
+    { const iv = el('button', 'btn blue', o.invSlotsFull ? 'В рюкзак' : 'В инвентарь'); iv.onclick = () => done('inv'); bt.append(iv); }
     const rl = el('button', 'btn gray', 'Отпустить'); rl.onclick = () => done('release'); bt.append(rl);
     if (o.full) { const n = el('div', 'info', 'Загон полный! Можно заменить слабого, положить в инвентарь или прокачать загон.'); n.style.margin = '0 0 8px'; r.insertBefore(n, bt); }
     document.body.append(r); this.resEl = r;
@@ -276,12 +347,12 @@ export class UI {
   openPets(tab = 'pen', egg = -1) {
     const G = this.G, S = G.S;
     const tabs = el('div', 'tabs');
-    const t1 = el('button', 'tab'), t3 = el('button', 'tab'), t2 = el('button', 'tab');
-    tabs.append(t1, t3, t2);
+    const t1 = el('button', 'tab'), t3 = el('button', 'tab'), t4 = el('button', 'tab'), t2 = el('button', 'tab');
+    tabs.append(t1, t3, t4, t2);
     const b = this.open('Мои питомцы', 'orange', null, tabs);
     const found = () => Object.keys(S.found).length;
-    const names = () => { t1.textContent = `На ферме ${S.pets.length}/${D.penCap(S.pen)}`; t3.textContent = `Инвентарь ${S.inv.length}`; t2.textContent = `Коллекция ${found()}/${D.PET_COUNT}`; };
-    const sel = (t) => { [t1, t2, t3].forEach(x => x.classList.toggle('on', x === t)); names(); };
+    const names = () => { t1.textContent = `На ферме ${S.pets.length}/${D.penCap(S.pen)}`; t3.textContent = `Инвентарь ${S.inv.length}/${G.INV_SLOTS}`; t4.textContent = `Рюкзак ${S.bag.length}`; t2.textContent = `Коллекция ${found()}/${D.PET_COUNT}`; };
+    const sel = (t) => { [t1, t2, t3, t4].forEach(x => x.classList.toggle('on', x === t)); names(); };
     const confirmBtn = (btn, text, fn) => { btn.onclick = () => { if (!btn.classList.contains('confirm')) { btn.classList.add('confirm'); btn.textContent = text; return; } fn(); }; };
     const card = (p) => {
       const c = el('div', 'pcard r' + p.r);
@@ -299,9 +370,8 @@ export class UI {
       const order = S.pets.map((p, i) => ({ p, i })).sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p));
       for (const { p, i } of order) {
         const c = card(p);
-        const ib = el('button', 'btn blue', 'В инвентарь');
-        ib.disabled = S.inv.length >= G.INV_MAX;
-        ib.onclick = () => { SFX.click(); if (G.toInv(i)) { this.toast('Убран в инвентарь'); showPen(); } };
+        const ib = el('button', 'btn blue', S.inv.length >= G.INV_SLOTS ? 'В рюкзак' : 'В инвентарь');
+        ib.onclick = () => { SFX.click(); const w = G.toInv(i); this.toast(w === 'inv' ? 'Убран в инвентарь' : 'Инвентарь полный — убран в рюкзак'); showPen(); };
         const db = el('button', 'btn gray', 'Удалить');
         confirmBtn(db, 'Точно удалить?', () => { G.deletePet('pen', i); showPen(); });
         c.append(ib, db); grid.append(c);
@@ -311,7 +381,7 @@ export class UI {
     const showInv = () => {
       sel(t3); b.innerHTML = '';
       const full = S.pets.length >= D.penCap(S.pen);
-      b.append(el('div', 'info', `Здесь лежат питомцы, которые не на ферме. В инвентаре они не приносят деньги. Мест: ${S.inv.length}/${G.INV_MAX}.${full ? ' Ферма полная — чтобы поставить питомца, убери кого-нибудь с фермы или прокачай загон.' : ''}`));
+      b.append(el('div', 'info', `Инвентарь — это 7 клеток внизу экрана. Там питомцы не приносят деньги, но их можно продать в ларьке или обменять. Если клетки заняты, питомцы сами идут в рюкзак. Занято: ${S.inv.length}/${G.INV_SLOTS}.${full ? ' Ферма полная — чтобы поставить питомца, убери кого-нибудь с фермы или прокачай загон.' : ''}`));
       if (!S.inv.length) { b.append(el('div', 'info', 'Инвентарь пустой.')); return; }
       const grid = el('div', 'grid');
       const order = S.inv.map((p, i) => ({ p, i })).sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p));
@@ -321,11 +391,17 @@ export class UI {
         const fb = el('button', 'btn', full ? 'Ферма полная' : 'На ферму');
         fb.disabled = full;
         fb.onclick = () => { SFX.click(); if (G.fromInv(i)) { this.toast('Питомец на ферме!'); showInv(); } };
+        const bb = el('button', 'btn orange', 'В рюкзак');
+        bb.onclick = () => { SFX.click(); G.invToBag(i); showInv(); };
         const db = el('button', 'btn gray', 'Удалить');
         confirmBtn(db, 'Точно удалить?', () => { G.deletePet('inv', i); showInv(); });
-        c.append(fb, db); grid.append(c);
+        c.append(fb, bb, db); grid.append(c);
       }
       b.append(grid);
+    };
+    const showBag = () => {
+      sel(t4); b.innerHTML = '';
+      this.fillBag(b, card, confirmBtn, showBag);
     };
     const showEggs = () => {
       sel(t2); b.innerHTML = '';
@@ -361,8 +437,9 @@ export class UI {
     };
     t1.onclick = () => { SFX.click(); showPen(); };
     t3.onclick = () => { SFX.click(); showInv(); };
+    t4.onclick = () => { SFX.click(); showBag(); };
     t2.onclick = () => { SFX.click(); showEggs(); };
-    if (tab === 'eggs') { egg >= 0 ? showEgg(egg) : showEggs(); } else if (tab === 'inv') showInv(); else showPen();
+    if (tab === 'eggs') { egg >= 0 ? showEgg(egg) : showEggs(); } else if (tab === 'inv') showInv(); else if (tab === 'bag') showBag(); else showPen();
   }
 
   openShop() {
@@ -393,6 +470,96 @@ export class UI {
       };
       fill();
     });
+  }
+
+  // ---------- рюкзак ----------
+  openBag() { this.openPets('bag'); }
+  fillBag(b, card, confirmBtn, again) {
+    const G = this.G, S = G.S;
+    const full = S.pets.length >= D.penCap(S.pen), invFull = S.inv.length >= G.INV_SLOTS;
+    b.append(el('div', 'info', `В рюкзаке бесконечно места. Сюда сами попадают питомцы, когда 7 клеток инвентаря заняты. Здесь: ${S.bag.length}.`));
+    if (!S.bag.length) { b.append(el('div', 'info', 'Рюкзак пустой.')); return; }
+    const grid = el('div', 'grid');
+    const order = S.bag.map((p, i) => ({ p, i })).sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p));
+    const lim = this.bagLim || 60;
+    for (const { p, i } of order.slice(0, lim)) {
+      const c = card(p);
+      const ib = el('button', 'btn blue', invFull ? 'Инвентарь полный' : 'В инвентарь'); ib.disabled = invFull;
+      ib.onclick = () => { SFX.click(); if (G.bagToInv(i)) { this.toast('Питомец в инвентаре'); again(); } };
+      const fb = el('button', 'btn', full ? 'Ферма полная' : 'На ферму'); fb.disabled = full;
+      fb.onclick = () => { SFX.click(); if (G.bagToFarm(i)) { this.toast('Питомец на ферме!'); again(); } };
+      const db = el('button', 'btn gray', 'Удалить');
+      confirmBtn(db, 'Точно удалить?', () => { G.deletePet('bag', i); again(); });
+      c.append(ib, fb, db); grid.append(c);
+    }
+    b.append(grid);
+    if (order.length > lim) { const more = el('button', 'btn blue', `Показать ещё (${order.length - lim})`); more.style.marginTop = '10px'; more.onclick = () => { this.bagLim = lim + 60; again(); }; b.append(more); }
+  }
+
+  // ---------- ларёк продажи ----------
+  openSell() {
+    const G = this.G, S = G.S;
+    this.open('Продать питомцев', 'green', b => {
+      const fill = () => {
+        b.innerHTML = '';
+        b.append(el('div', 'info', 'Здесь можно продать питомцев, которые не нужны. Продавать можно только тех, кто в инвентаре (7 клеток внизу). Чтобы продать питомца с фермы или из рюкзака, сначала положи его в инвентарь.'));
+        if (!S.inv.length) { b.append(el('div', 'info', 'Инвентарь пустой — продавать некого.')); return; }
+        let sum = 0;
+        const grid = el('div', 'grid');
+        S.inv.forEach((p, i) => {
+          const price = D.sellPrice(p); sum += price;
+          const c = el('div', 'pcard r' + p.r); const img = el('img'); petThumb(p, img);
+          c.append(img, el('div', 'nm', esc(D.petName(p))), el('div', 'inc', '+' + D.fmt(D.petIncome(p)) + '/с'), el('div', 'price', 'Цена: ' + D.fmt(price) + ' монет'));
+          const sb = el('button', 'btn', 'Продать');
+          sb.onclick = () => {
+            if (p.r >= 2 && !sb.classList.contains('confirm')) { sb.classList.add('confirm'); sb.textContent = 'Точно продать?'; return; }
+            const got = G.sellPet(i); if (got) this.toast(`Продано за ${D.fmt(got)} монет!`); fill();
+          };
+          c.append(sb); grid.append(c);
+        });
+        b.append(grid);
+        const all = el('button', 'btn orange', `Продать всех обычных`);
+        all.style.marginTop = '12px';
+        all.onclick = () => {
+          if (!all.classList.contains('confirm')) { all.classList.add('confirm'); all.textContent = 'Точно? Редкие останутся'; return; }
+          let got = 0; for (let i = S.inv.length - 1; i >= 0; i--) if (S.inv[i].r === 0) got += G.sellPet(i);
+          this.toast(got ? `Продано за ${D.fmt(got)} монет!` : 'Обычных питомцев нет'); fill();
+        };
+        if (S.inv.some(p => p.r === 0)) b.append(all);
+      };
+      fill();
+    });
+  }
+
+  // ---------- таблица рекордов ----------
+  openRecords(kind = 'best') {
+    const G = this.G, S = G.S;
+    const tabs = el('div', 'tabs');
+    const tb = el('button', 'tab', 'Бросок'), tc = el('button', 'tab', 'Деньги'), tp = el('button', 'tab', 'Коллекция');
+    tabs.append(tb, tc, tp);
+    const b = this.open('Таблица рекордов', 'purple', null, tabs);
+    const draw = () => {
+      if (!b.isConnected) { this.recordsChanged = null; return; }
+      [tb, tc, tp].forEach((t, k) => t.classList.toggle('on', ['best', 'coins', 'pets'][k] === kind));
+      const rows = G.rankRows(kind);
+      b.innerHTML = '';
+      const me = rows.findIndex(r => r.id === S.id);
+      b.append(el('div', 'info', (me >= 0 ? `Ты на ${me + 1} месте из ${rows.length}. ` : 'Брось яйцо, чтобы попасть в таблицу. ') + 'Здесь все, кто когда-либо играл в Яйцеброс.'));
+      if (!rows.length) { b.append(el('div', 'info', G.net.online ? 'Пока никого нет.' : 'Подключаемся к интернету…')); return; }
+      const t = el('div', 'rtable');
+      rows.slice(0, 300).forEach((r, k) => {
+        const row = el('div', 'rrow' + (r.id === S.id ? ' me' : '') + (k < 3 ? ' top' + (k + 1) : ''));
+        row.append(el('b', 'pl', String(k + 1)), el('span', 'rn', esc(r.n)), el('span', 'rv', esc(r.v)));
+        t.append(row);
+      });
+      b.append(t);
+    };
+    tb.onclick = () => { kind = 'best'; SFX.click(); draw(); };
+    tc.onclick = () => { kind = 'coins'; SFX.click(); draw(); };
+    tp.onclick = () => { kind = 'pets'; SFX.click(); draw(); };
+    let t0 = 0;
+    this.recordsChanged = () => { const n = performance.now(); if (n - t0 > 1500) { t0 = n; draw(); } };
+    draw();
   }
 
   // ---------- серверы ----------

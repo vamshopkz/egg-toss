@@ -1,7 +1,7 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
 
-export const VERSION = '1.0.2';
+export const VERSION = '1.1.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -310,11 +310,16 @@ export const fmtSize = s => ('×' + (Math.round(s * 100) / 100)).replace('.', ',
 // ---------- доход ----------
 export const tierBase = b => Math.round(Math.pow(2.75, b));
 // i = -1 — Админ Пэт
+export const ADMIN_INCOME = 300000000; // Админ Пэт всегда даёт 300 миллионов в секунду
 export function petIncome(p) {
-  const i = p.i < 0 ? PETS_PER_EGG + 8 : p.i;
+  if (p.i < 0) return ADMIN_INCOME;
+  const i = p.i;
   return Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult;
 }
 export const ADMIN_I = -1;
+// за сколько продать в ларьке: доход за 2 минуты
+export const sellPrice = p => Math.max(5, Math.round(petIncome(p) * 120));
+export const INV_SLOTS = 7; // клеток в инвентаре, остальное — в рюкзак
 export function petName(p) {
   if (p.i < 0) return 'Админ Пэт';
   const sp = SPECIES[BIOMES[p.b].list[p.i]], g = sp.g;

@@ -1,19 +1,19 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.0.2';
-import * as M from './models.js?v=1.0.2';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALL } from './world.js?v=1.0.2';
-import { Particles, EggTrail } from './trails.js?v=1.0.2';
-import { Net, cleanName } from './net.js?v=1.0.2';
-import { UI } from './ui.js?v=1.0.2';
-import { SFX } from './sfx.js?v=1.0.2';
+import * as D from './data.js?v=1.1.0';
+import * as M from './models.js?v=1.1.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARD } from './world.js?v=1.1.0';
+import { Particles, EggTrail } from './trails.js?v=1.1.0';
+import { Net, cleanName } from './net.js?v=1.1.0';
+import { UI } from './ui.js?v=1.1.0';
+import { SFX } from './sfx.js?v=1.1.0';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
 const SHIRTS = ['#3fa9f5', '#ff8a1c', '#2ecc71', '#ff4a7a', '#7a4dff', '#ffd23f', '#00c2b8', '#e8333a'];
 const rid = () => Math.random().toString(36).slice(2, 10);
 function defaults() {
-  return { v: 1, coins: 0, str: 0, pen: 0, tm: 0, pets: [], inv: [], found: {}, trails: [], trail: null, name: 'Игрок' + (100 + Math.floor(Math.random() * 900)), shirt: SHIRTS[Math.floor(Math.random() * SHIRTS.length)], id: rid(), server: 'auto', sound: true, last: Date.now(), hatched: 0, best: 0 };
+  return { v: 1, coins: 0, str: 0, pen: 0, tm: 0, pets: [], inv: [], bag: [], found: {}, trails: [], trail: null, name: 'Игрок' + (100 + Math.floor(Math.random() * 900)), shirt: SHIRTS[Math.floor(Math.random() * SHIRTS.length)], id: rid(), server: 'auto', sound: true, last: Date.now(), hatched: 0, best: 0 };
 }
 function load() {
   if (Q.has('reset')) try { localStorage.removeItem(KEY); } catch (e) { }
@@ -26,7 +26,8 @@ if (DEMO) {
   Object.assign(S, { coins: 2.5e6, str: 3200, pen: 3, tm: 4, trails: ['sparks', 'hearts', 'fire'], trail: 'fire', server: -1 });
   S.pets = [{ b: 4, i: 0, r: 0, s: 0.62 }, { b: 4, i: 3, r: 2, s: 1.8 }, { b: 3, i: 1, r: 0, s: 1 }, { b: 2, i: 0, r: 1, s: 1.3 }, { b: 1, i: 2, r: 0, s: 0.8 }, { b: 5, i: 0, r: 0, s: 2.4 }, { b: 0, i: 41, r: 3, s: 1.1 }, { b: 4, i: 7, r: 0, s: 1.6 }, { b: 2, i: 4, r: 0, s: 0.95 }, { b: 3, i: 6, r: 0, s: 1.2 }, { b: 0, i: -1, r: 4, s: 1.4 }];
   S.inv = [{ b: 6, i: 2, r: 0, s: 1 }, { b: 7, i: 0, r: 1, s: 0.7 }, { b: 9, i: 5, r: 0, s: 1.9 }];
-  [...S.pets, ...S.inv].forEach(p => { S.found[D.petKey(p)] = (p.r || 0) + 1; });
+  S.bag = [{ b: 3, i: 2, r: 0, s: 1 }, { b: 5, i: 1, r: 1, s: 1.3 }, { b: 8, i: 4, r: 0, s: 0.8 }, { b: 1, i: 7, r: 0, s: 1 }]; S.best = 128;
+  [...S.pets, ...S.inv, ...S.bag].forEach(p => { S.found[D.petKey(p)] = (p.r || 0) + 1; });
 }
 function save() { if (DEMO) return; S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
 SFX.enabled = S.sound;
@@ -147,11 +148,26 @@ function buyTrail(key) {
   S.coins -= T.cost; S.trails.push(key); S.trail = key; SFX.buy(); save(); return true;
 }
 function equipTrail(key) { if (key && !S.trails.includes(key)) return; S.trail = key; SFX.click(); save(); }
-const INV_MAX = 300;
-// питомцы: на ферме (в загоне) и в инвентаре
-function deletePet(where, idx) { (where === 'inv' ? S.inv : S.pets).splice(idx, 1); if (where !== 'inv') { syncPets(me.plot, S.pets); sendState(); } save(); }
-function toInv(idx) { if (S.inv.length >= INV_MAX) return false; S.inv.push(S.pets.splice(idx, 1)[0]); syncPets(me.plot, S.pets); sendState(); save(); return true; }
-function fromInv(idx) { if (S.pets.length >= D.penCap(S.pen)) return false; S.pets.push(S.inv.splice(idx, 1)[0]); syncPets(me.plot, S.pets); sendState(); save(); return true; }
+const INV_SLOTS = D.INV_SLOTS; // 7 клеток инвентаря, остальные питомцы — в рюкзаке (без лимита)
+if (!Array.isArray(S.bag)) S.bag = [];
+if (S.inv.length > INV_SLOTS) S.bag.push(...S.inv.splice(INV_SLOTS));
+// положить питомца: в инвентарь, а если 7 клеток заняты — в рюкзак
+function addToInventory(p) { if (S.inv.length < INV_SLOTS) { S.inv.push(p); return 'inv'; } S.bag.push(p); return 'bag'; }
+const listOf = w => w === 'inv' ? S.inv : w === 'bag' ? S.bag : S.pets;
+function farmChanged() { syncPets(me.plot, S.pets); sendState(); }
+function deletePet(where, idx) { listOf(where).splice(idx, 1); if (where === 'pen') farmChanged(); save(); ui.update(); }
+function toInv(idx) { const w = addToInventory(S.pets.splice(idx, 1)[0]); farmChanged(); save(); ui.update(); return w; }
+function fromInv(idx) { if (S.pets.length >= D.penCap(S.pen)) return false; S.pets.push(S.inv.splice(idx, 1)[0]); farmChanged(); save(); ui.update(); return true; }
+function invToBag(idx) { S.bag.push(S.inv.splice(idx, 1)[0]); save(); ui.update(); return true; }
+function bagToInv(idx) { if (S.inv.length >= INV_SLOTS) return false; S.inv.push(S.bag.splice(idx, 1)[0]); save(); ui.update(); return true; }
+function bagToFarm(idx) { if (S.pets.length >= D.penCap(S.pen)) return false; S.pets.push(S.bag.splice(idx, 1)[0]); farmChanged(); save(); ui.update(); return true; }
+// ларёк продажи: продаём только из инвентаря
+function sellPet(idx) {
+  const p = S.inv[idx]; if (!p) return 0;
+  const price = D.sellPrice(p);
+  S.inv.splice(idx, 1); S.coins += price; SFX.coin(); save(); ui.update();
+  return price;
+}
 
 // ---------- беговая дорожка ----------
 function tmLocal(P) {
@@ -191,15 +207,22 @@ function updateTM(dt, input) {
 
 // ---------- бросок ----------
 let mode = 'idle'; // idle, charge, fly, land, crack, reveal, result, toPen
-const charge = { t: 0, p: 0 };
+const charge = { t: 0, p: 0, lock: false };
 let egg = null, fly = null, hatch = null;
 function startCharge() {
   if (mode !== 'idle' || ui.isOpen()) return;
   SFX.unlock();
   if (me.onTM) leaveTM();
-  mode = 'charge'; charge.t = 0.0; charge.p = 0; me.walkTo = null;
+  mode = 'charge'; charge.t = 0.0; charge.p = 0; charge.lock = false; me.walkTo = null;
 }
-function releaseCharge() { if (mode === 'charge') doThrow(charge.p); }
+// бросок в два нажатия: «Бросить» — появляется шкала; нажал на экран — стрелочка встаёт, и яйцо летит с этой силой
+function releaseCharge() {
+  if (mode !== 'charge' || charge.lock) return;
+  charge.lock = true; SFX.click();
+  const p = charge.p, h = Math.max(1, D.maxHeight(S.str) * (p >= 0.95 ? 1.1 : p));
+  ui.meter(true, p, D.fmtH(h), D.BIOMES[D.biomeAt(h)].name + ' яйцо', true);
+  setTimeout(() => { if (mode === 'charge' && charge.lock) doThrow(p); }, 450);
+}
 function doThrow(p) {
   const perfect = p >= 0.95;
   const h = Math.max(1, D.maxHeight(S.str) * (perfect ? 1.1 : p));
@@ -337,7 +360,7 @@ function finishReveal() {
     mode = 'result';
     const full = S.pets.length >= D.penCap(S.pen);
     let weak = -1; if (full) { weak = 0; S.pets.forEach((p, j) => { if (D.petIncome(p) < D.petIncome(S.pets[weak])) weak = j; }); }
-    ui.result(h.final, { n: h.n, luck: totalLuck(), full, weak: weak >= 0 ? S.pets[weak] : null, invFull: S.inv.length >= INV_MAX }, choice => endHatch(choice, weak));
+    ui.result(h.final, { n: h.n, luck: totalLuck(), full, weak: weak >= 0 ? S.pets[weak] : null, invFull: false, invSlotsFull: S.inv.length >= INV_SLOTS }, choice => endHatch(choice, weak));
   }, r === 4 ? 2300 : 1600);
 }
 function endHatch(choice, weak) {
@@ -348,7 +371,7 @@ function endHatch(choice, weak) {
   }
   mode = 'toPen';
   if (choice === 'inv') {
-    if (S.inv.length < INV_MAX) { S.inv.push(h.final); save(); burst(h.pet.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 30, ['#ffd23f', '#ffffff'], 4); scene.remove(h.pet); cleanupHatch(); mode = 'idle'; ui.toast('Питомец в инвентаре'); SFX.coin(); return; }
+    { const w = addToInventory(h.final); save(); burst(h.pet.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 30, ['#ffd23f', '#ffffff'], 4); scene.remove(h.pet); cleanupHatch(); mode = 'idle'; ui.toast(w === 'inv' ? 'Питомец в инвентаре' : 'Инвентарь полный — питомец в рюкзаке'); SFX.coin(); ui.update(); return; }
     choice = 'release';
   }
   if (choice === 'release') {
@@ -415,7 +438,7 @@ function collide(p, r = 0.45) {
     const dx = p.x - cx, dz = p.z - cz, ox = hx + r - Math.abs(dx), oz = hx + r - Math.abs(dz);
     if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; }
   }
-  { const dx = p.x - STALL.x, dz = p.z - (STALL.z - 0.2), ox = STALL.w / 2 + r - Math.abs(dx), oz = STALL.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
+  for (const st of [...STALLS, { x: BOARD.x, z: BOARD.z + 0.2, w: BOARD.w, d: BOARD.d }]) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
   const m = 2.3;
   p.x = Math.max(-ZONE.x + m, Math.min(ZONE.x - m, p.x)); p.z = Math.max(-ZONE.z + m, Math.min(ZONE.z - m, p.z));
 }
@@ -425,9 +448,9 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
-  if (e.code === 'Space' && !e.repeat) { if (mode === 'crack' || mode === 'reveal') hatchTap(); else startCharge(); e.preventDefault(); }
+  if (e.code === 'Space' && !e.repeat) { if (mode === 'crack' || mode === 'reveal') hatchTap(); else if (mode === 'charge') releaseCharge(); else startCharge(); e.preventDefault(); }
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') releaseCharge(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
 const drag = { id: null, x: 0, y: 0 };
 const taps = new Map();
@@ -448,6 +471,8 @@ async function goLandscape() {
 document.addEventListener('pointerdown', () => { if (!document.fullscreenElement) goLandscape(); }, { capture: true });
 cvs.addEventListener('pointerdown', e => {
   SFX.unlock();
+  // шкала броска открыта — любое нажатие по экрану останавливает стрелочку и бросает
+  if (mode === 'charge') { releaseCharge(); return; }
   taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
   if (e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.42 && joy.id === null && (mode === 'idle' || mode === 'charge')) {
     joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; ui.joy(true, joy.ox, joy.oy, 0, 0);
@@ -477,15 +502,19 @@ function onTap(x, y) {
   if (mode === 'crack' || mode === 'reveal') { hatchTap(); return; }
   if (mode !== 'idle') return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
-  if (ray.intersectObject(W.stall, true).length) { goToStall(); }
+  for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
+  if (ray.intersectObject(W.board, true).length) { SFX.click(); ui.openRecords(); }
 }
-const STALL_DOOR = new THREE.Vector3(STALL.x, 0, STALL.z + STALL.d / 2 + 1.4);
-function goToStall() {
+const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.x, 0, st.z + st.d / 2 + 1.4)]));
+// подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
+function goToStall(key = 'trail') {
   if (me.onTM) leaveTM();
-  if (me.pos.distanceTo(STALL_DOOR) < 2) { enterStall(); return; }
-  me.walkTo = STALL_DOOR.clone(); me.walkCb = enterStall;
+  const door = DOORS[key];
+  if (me.pos.distanceTo(door) < 2) { enterStall(key); return; }
+  me.walkTo = door.clone(); me.walkCb = () => enterStall(key);
 }
-function enterStall() { me.walkTo = null; me.ry = Math.PI; SFX.click(); ui.openShop(); }
+function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else ui.openShop(); }
+function nearStall() { for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key; return null; }
 function readInput() {
   let x = 0, y = 0;
   if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1;
@@ -642,7 +671,6 @@ function tradeToggle(invIdx) {
 function tradeReady() {
   if (!trade || trade.done) return;
   if (!trade.my.length && !trade.their.length) { ui.toast('Выбери питомца для обмена'); return; }
-  if (S.inv.length - trade.my.length + trade.their.length > INV_MAX) { ui.toast('Инвентарь переполнится — удали лишних'); return; }
   trade.ok = !trade.ok; sendOffer(); ui.refreshTrade(); SFX.click(); tryFinishTrade();
 }
 function tryFinishTrade() {
@@ -651,7 +679,7 @@ function tryFinishTrade() {
   // меняемся: мои уходят, их приходят — всё в инвентарь
   const give = new Set(t.my);
   S.inv = S.inv.filter((_, i) => !give.has(i));
-  for (const p of t.their) { S.inv.push(p); const key = D.petKey(p); S.found[key] = Math.max(S.found[key] || 0, p.r + 1); }
+  for (const p of t.their) { addToInventory(p); const key = D.petKey(p); S.found[key] = Math.max(S.found[key] || 0, p.r + 1); }
   t.done = true; save();
   for (const ms of [0, 500, 1200]) setTimeout(() => net.send({ t: 'TX', to: t.with, tid: t.tid }), ms);
   SFX.rare(2); ui.flash();
@@ -745,11 +773,69 @@ net.onReady = () => {
     joinServer(best);
   }, 2500);
 };
-if (!DEMO && S.server !== -1) net.start();
+if (!DEMO) net.start(); // рекорды и подарки — даже если играешь один
+
+// ---------- АФК: стоим на дорожке, телефон не гаснет ----------
+const afk = { on: false, lock: null, s0: 0, c0: 0, t0: 0 };
+async function wake() {
+  try { if ('wakeLock' in navigator) { afk.lock = await navigator.wakeLock.request('screen'); afk.lock.addEventListener('release', () => { afk.lock = null; }); return true; } } catch (e) { }
+  return false;
+}
+async function setAfk(on) {
+  if (on === afk.on) return;
+  if (on) {
+    if (!me.onTM) { ui.toast('АФК работает только на беговой дорожке'); return; }
+    afk.on = true; afk.s0 = S.str; afk.c0 = S.coins; afk.t0 = performance.now();
+    ui.afk(true); SFX.click();
+    if (!(await wake())) ui.toast('Этот браузер может сам выключить экран — тогда поставь в настройках телефона «не гасить экран»');
+  } else {
+    afk.on = false;
+    if (afk.lock) { try { afk.lock.release(); } catch (e) { } afk.lock = null; }
+    ui.afk(false); save();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && afk.on && !afk.lock) wake(); });
+
+// ---------- таблица рекордов ----------
+const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname); // при проверке на компьютере не пишем в общую таблицу
+function myRec() { return { id: S.id, n: S.name, best: Math.round(S.best || 0), coins: Math.floor(S.coins), pets: S.pets.length + S.inv.length + S.bag.length, found: Object.keys(S.found).length }; }
+let recT = 0, recLast = null, boardDirty = true;
+setInterval(() => {
+  if (DEMO || LOCAL || !net.online || !(S.best > 0 || S.pets.length)) return;
+  const r = myRec(), now = performance.now();
+  const changed = !recLast || r.best > recLast.best || r.n !== recLast.n || r.found !== recLast.found || r.coins > recLast.coins * 1.5 + 100;
+  if ((changed && now - recT > 8000) || now - recT > 90000) { net.publishRec(r); recLast = r; recT = now; }
+}, 4000);
+// kind: 'best' — бросок, 'coins' — деньги, 'pets' — питомцы в коллекции
+function rankRows(kind = 'best') {
+  const all = Object.values(net.recs).filter(r => r.id !== S.id);
+  if (S.best > 0 || S.pets.length) all.push(myRec());
+  const val = r => kind === 'coins' ? r.coins : kind === 'pets' ? r.found : r.best;
+  const fmtv = r => kind === 'coins' ? D.fmt(r.coins) : kind === 'pets' ? r.found + ' видов' : D.fmtH(r.best);
+  return all.filter(r => val(r) > 0).sort((a, c) => val(c) - val(a)).map(r => ({ id: r.id, n: r.n, v: fmtv(r), raw: val(r), pets: r.pets }));
+}
+net.onRecs = () => { boardDirty = true; ui.recordsChanged && ui.recordsChanged(); };
+setInterval(() => { if (boardDirty) { boardDirty = false; M.drawBoard(W.board, rankRows('best'), S.id); } }, 2000);
+let lastBest = 0; setInterval(() => { if ((S.best || 0) > lastBest) { lastBest = S.best || 0; boardDirty = true; } }, 1000);
+
+// ---------- подарки по нику ----------
+if (!Array.isArray(S.gifts)) S.gifts = [];
+net.onGift = o => {
+  if (DEMO || o.to !== Net.nick(S.name)) return;
+  if (S.gifts.includes(o.gid)) { net.clearGift(o.gid); return; }
+  const pets = o.pets.slice(0, 10).filter(okPet).map(a => ({ b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }));
+  if (!pets.length) return;
+  S.gifts.push(o.gid);
+  for (const p of pets) { addToInventory(p); const k = D.petKey(p); S.found[k] = Math.max(S.found[k] || 0, p.r + 1); }
+  save(); net.clearGift(o.gid);
+  ui.flash(); ui.banner('ПОДАРОК!', '#ff4dff', true); SFX.rare(4);
+  ui.toast(`Тебе подарок: ${pets.map(D.petName).join(', ')}! Смотри в инвентаре`, 'big', '#ff4dff');
+  ui.update();
+};
 
 // ---------- интерфейс ----------
 const G = {
-  S, D, save, buyPen, buyTm, buyTrail, equipTrail, deletePet, toInv, fromInv, INV_MAX, income, petsLuck, totalLuck, net, others, me,
+  S, D, save, buyPen, buyTm, buyTrail, equipTrail, deletePet, toInv, fromInv, invToBag, bagToInv, bagToFarm, sellPet, addToInventory, INV_SLOTS, income, petsLuck, totalLuck, net, others, me,
   setName(n) { n = String(n || '').trim().slice(0, 16); if (!n || !cleanName(n)) return false; S.name = n; S.named = true; save(); buildMe(); me.obj.position.copy(me.pos); refreshPlots(); sendState(); return true; },
   setShirt(c) { S.shirt = c; save(); buildMe(); me.obj.position.copy(me.pos); refreshPlots(); sendState(); },
   joinServer(k) { if (k !== -1) net.start(); joinServer(k); },
@@ -758,7 +844,7 @@ const G = {
   reset() { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall, goLandscape,
+  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, get afk() { return afk.on; },
 };
 const ui = new UI(G);
 window.G = G; G.ui = ui;
@@ -776,16 +862,20 @@ if (!S.named && !DEMO && !Q.get('auto')) setTimeout(() => ui.openWelcome(), 600)
 
 // ---------- игровой цикл ----------
 let last = performance.now(), saveT = 0, coinT = 0, hudT = 0;
+let frameN = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   step(dt);
-  renderer.render(scene, camera);
+  // в АФК рисуем реже — телефон меньше греется и садится
+  if (!afk.on || (++frameN % 3) === 0) renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 function step(dt) {
   if (frozen) return;
   if (AUTO) autoTick(dt);
-  const input = (mode === 'idle' || mode === 'charge') && !ui.isOpen() ? readInput() : new THREE.Vector3();
+  const input = (mode === 'idle' || mode === 'charge') && !ui.isOpen() && !afk.on ? readInput() : new THREE.Vector3();
+  if (afk.on) { if (!me.onTM) setAfk(false); else ui.afkStats(S.str - afk.s0, S.coins - afk.c0, (performance.now() - afk.t0) / 1000, D.tmGain(S.tm) * (me.tmV / D.tmSpeed(S.tm)), income()); }
+  ui.afkBtn(me.onTM && mode === 'idle' && !afk.on && !ui.isOpen());
   if (me.walkTo && input.lengthSq() > 0.01) me.walkTo = null;
   if (me.walkTo && !me.onTM) {
     const d = me.walkTo.clone().sub(me.pos).setY(0);
@@ -804,7 +894,8 @@ function step(dt) {
   me.obj.position.copy(me.pos); me.obj.rotation.y = me.ry;
   me.label.visible = !hatch;
   M.animateCharacter(me.obj, dt, me.onTM ? 2 : (mode === 'charge' ? 3 : me.anim), me.onTM ? Math.max(0.4, me.tmV / 30) : 1);
-  if (mode === 'charge') {
+  if (mode === 'charge' && !charge.lock && (ui.isOpen() || afk.on)) { mode = 'idle'; ui.meter(false); }
+  if (mode === 'charge' && !charge.lock) {
     charge.t += dt; const tri = (charge.t / 1.25) % 2; charge.p = tri < 1 ? tri : 2 - tri;
     const h = Math.max(1, D.maxHeight(S.str) * (charge.p >= 0.95 ? 1.1 : charge.p));
     ui.meter(true, charge.p, D.fmtH(h), D.BIOMES[D.biomeAt(h)].name + ' яйцо');
@@ -828,8 +919,7 @@ function step(dt) {
   updateCamera(dt);
   W.follow(me.pos, dt);
   // кнопка «Зайти в ларёк»
-  const nearStall = mode === 'idle' && me.pos.distanceTo(STALL_DOOR) < 4.5 && !ui.isOpen();
-  ui.ctx(nearStall);
+  ui.ctx(mode === 'idle' && !ui.isOpen() && !afk.on ? nearStall() : null);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; ui.update(); }
   saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
 }
