@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.2.0';
-import * as M from './models.js?v=1.2.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.2.0';
-import { Particles, EggTrail } from './trails.js?v=1.2.0';
-import { Net, cleanName } from './net.js?v=1.2.0';
-import { UI } from './ui.js?v=1.2.0';
-import { SFX } from './sfx.js?v=1.2.0';
+import * as D from './data.js?v=1.2.1';
+import * as M from './models.js?v=1.2.1';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.2.1';
+import { Particles, EggTrail } from './trails.js?v=1.2.1';
+import { Net, cleanName } from './net.js?v=1.2.1';
+import { UI } from './ui.js?v=1.2.1';
+import { SFX } from './sfx.js?v=1.2.1';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -446,7 +446,17 @@ function collide(p, r = 0.45) {
     box(cx - h, cz, t, h + t); box(cx + h, cz, t, h + t); box(cx, cz - P.q.side * h, h + t, t);
     box(cx - (h + g2) / 2, gz, (h - g2) / 2, t); box(cx + (h + g2) / 2, gz, (h - g2) / 2, t);
   }
-  for (const st of [...STALLS, ...BOARDS.map(bd => ({ x: bd.x, z: bd.z + 0.2, w: bd.w, d: bd.d }))]) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
+  // таблицы рекордов повёрнуты — толкаем в их собственных координатах
+  for (const bd of BOARDS) {
+    const c = Math.cos(bd.rot), s = Math.sin(bd.rot), dx = p.x - bd.x, dz = p.z - bd.z;
+    let lx = dx * c - dz * s, lz = dx * s + dz * c;
+    const ox = bd.w / 2 + r - Math.abs(lx), oz = bd.d / 2 + r - Math.abs(lz);
+    if (ox > 0 && oz > 0) {
+      if (ox < oz) lx += Math.sign(lx || 1) * ox; else lz += Math.sign(lz || 1) * oz;
+      p.x = bd.x + lx * c + lz * s; p.z = bd.z - lx * s + lz * c;
+    }
+  }
+  for (const st of STALLS) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
   const m = 2.3;
   p.x = Math.max(-ZONE.x + m, Math.min(ZONE.x - m, p.x)); p.z = Math.max(-ZONE.z + m, Math.min(ZONE.z - m, p.z));
 }
@@ -942,7 +952,7 @@ requestAnimationFrame(t => { last = t; step(0.016); renderer.render(scene, camer
 // ---------- для проверки и снимков ----------
 G.cheat = (o) => { Object.assign(S, o); refreshPlots(); ui.update(); };
 G.throwAt = (p) => { startCharge(); doThrow(p); };
-G.step = step;
+G.step = step; G.collide = collide;
 const AUTO = Q.get('auto');
 let autoT = 0, autoK = 0, autoTaps = 0, frozen = false;
 G.freeze = () => { frozen = true; };
