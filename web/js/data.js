@@ -1,7 +1,8 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
+import { SPIRITS } from './spirits.js?v=1.7.0';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -110,7 +111,7 @@ export const RARITY = [
 ];
 export const rarityOf = num => num > 500000 ? 4 : num > 50000 ? 3 : num > 20000 ? 2 : num > 1000 ? 1 : 0;
 // luck — удача от следа (0.05 = +5%)
-export const luckBase = (b, luck = 0) => 120 * (1 + b * 0.12) * (1 + luck);
+export const luckBase = (b, luck = 0) => 120 * (1 + tierOf(b) * 0.12) * (1 + luck);
 export function rollNumber(b, rnd = Math.random, luck = 0) {
   const u = Math.max(1e-9, rnd());
   return Math.min(9999999, Math.floor(luckBase(b, luck) / u));
@@ -208,6 +209,11 @@ export const SPECIES = {
   rhino: { n: 'Носорог', g: 0, mode: 'quad', body: [.42, .34, .5], head: .3, ears: 'cat', snout: 'muzzle', tail: 'thin', ex: ['rhinohorn'], pal: ['#a3a3ad', '#d0d0d8', '#ffffff'] },
   sloth: { n: 'Ленивец', g: 0, mode: 'up', body: [.3, .32, .28], head: .28, ears: 'none', snout: 'face', tail: 'none', ex: ['mask', 'arms'], pal: ['#a08060', '#f0dcc0', '#4a3520'] },
 };
+// Животные — замороженный список: по нему собраны старые яйца (0–24), менять нельзя, иначе у игроков поменяются питомцы.
+export const ANIMAL_KEYS = Object.keys(SPECIES);
+// Волшебные существа (spirits.js) — только в новых яйцах (spirit: 1)
+Object.assign(SPECIES, SPIRITS);
+export const SPIRIT_KEYS = Object.keys(SPIRITS);
 export const SPECIES_KEYS = Object.keys(SPECIES);
 
 // ---------- яйца ----------
@@ -240,7 +246,18 @@ export const BIOMES = [
   { key: 'dark', name: 'Тёмное', adj: ['Тёмный', 'Тёмная'], h: 36000, egg: ['#141418', '#8a2be2'], pat: 'cracks', pal: ['#222228', '#8a2be2', '#ff2b4a'], mix: 0.75, glow: 0.15, acc: 'darkhorns', like: ['bat', 'wolf', 'cat', 'raccoon', 'croc', 'shark', 'octopus', 'dino'], legends: ['griffin', 'phoenix', 'unicorn', 'dragon'] },
   { key: 'fairy', name: 'Сказочное', adj: ['Сказочный', 'Сказочная'], h: 48000, egg: ['#ffd6f5', '#b8ffde'], pat: 'sparkle', pal: ['#ffd6f5', '#b8ffde', '#fff59a'], mix: 0.6, glow: 0.2, acc: 'fairy', like: ['bunny', 'deer', 'cat', 'owl', 'squirrel', 'hedgehog', 'bee', 'ladybug'], legends: ['griffin', 'phoenix', 'dragon', 'unicorn'] },
   { key: 'legend', name: 'Легендарное', adj: ['Легендарный', 'Легендарная'], h: 65000, egg: ['#ffd700', '#ff2bd6'], pat: 'legend', pal: ['#ffe680', '#ff6bd6', '#6bf2ff'], mix: 0.55, glow: 0.35, acc: 'crown', like: ['lion', 'tiger', 'wolf', 'elephant', 'whale', 'shark', 'owl', 'fox'], legends: ['griffin', 'unicorn', 'phoenix', 'dragon'] },
+  // ---- яйца с волшебными существами (добавлены в конец, чтобы старые номера яиц не сдвинулись) ----
+  // они стоят по высоте между старыми яйцами; tier — какой «ступенькой» считать доход и удачу (между соседями)
+  { key: 'magic', name: 'Волшебное', adj: ['Волшебный', 'Волшебная'], h: 130, tier: 4.5, spirit: 1, egg: ['#c9a6ff', '#fff59a'], pat: 'sparkle', pal: null, mix: 0, acc: 'none', like: ['cloudy', 'wisp', 'ghost', 'spark', 'starlet', 'shroom', 'bubble', 'kolobok', 'flowersp', 'ghostgirl', 'dream'], legends: ['fairy', 'angel', 'genie', 'rainbowsp'] },
+  { key: 'night', name: 'Ночное', adj: ['Ночной', 'Ночная'], h: 800, tier: 9.5, spirit: 1, egg: ['#241a4a', '#ffb02e'], pat: 'stars', pal: ['#3a2f6a', '#ff8a1c', '#ffd23f'], mix: 0.12, glow: 0.08, acc: 'none', like: ['pumpkin', 'ghost', 'shadow', 'vampire', 'mummy', 'imp', 'candle', 'lantern', 'witch', 'moonsp', 'ghostgirl'], legends: ['wizard', 'genie', 'guardian', 'firesp'] },
+  { key: 'witchy', name: 'Колдовское', adj: ['Колдовской', 'Колдовская'], h: 5500, tier: 15.5, spirit: 1, egg: ['#1f6b4a', '#c9a6ff'], pat: 'swirl', pal: ['#2e8a5a', '#c9a6ff', '#ffd23f'], mix: 0.12, acc: 'none', like: ['domovoy', 'leshy', 'vodyanoy', 'kikimora', 'kolobok', 'witch', 'borovik', 'shroom', 'elf', 'treesp', 'breeze'], legends: ['wizard', 'snegurochka', 'morozko', 'genie'] },
+  { key: 'elements', name: 'Стихийное', adj: ['Стихийный', 'Стихийная'], h: 30000, tier: 21.5, spirit: 1, egg: ['#ff5a1f', '#5ad6ff'], pat: 'zigzag', pal: null, mix: 0, glow: 0.1, acc: 'none', like: ['firesp', 'wisp', 'storm', 'frost', 'breeze', 'sandsp', 'golem', 'lavagolem', 'icegolem', 'snowsp', 'sunsp'], legends: ['crystalsp', 'guardian', 'genie', 'rainbowsp'] },
+  { key: 'heaven', name: 'Небесное', adj: ['Небесный', 'Небесная'], h: 90000, tier: 25, spirit: 1, egg: ['#fff6c8', '#7fd0ff'], pat: 'clouds', pal: ['#fff6c8', '#bfe6ff', '#ffe14d'], mix: 0.15, glow: 0.12, acc: 'none', like: ['angel', 'cupid', 'cloudy', 'starlet', 'moonsp', 'sunsp', 'dream', 'bubble', 'fairy', 'spark', 'snegurochka'], legends: ['wizard', 'guardian', 'genie', 'rainbowsp'] },
 ];
+// ступенька дохода и удачи: у старых яиц — их номер, у новых — tier
+function tierOf(b) { const B = BIOMES[b]; return B && B.tier !== undefined ? B.tier : b; }
+// номера яиц по высоте (от низкого к высокому) — для коллекции
+export const BIOME_ORDER = BIOMES.map((_, i) => i).sort((a, b) => BIOMES[a].h - BIOMES[b].h);
 
 // Детерминированное перемешивание — у всех игроков одинаковые списки.
 function shuffle(arr, seed) {
@@ -250,11 +267,11 @@ function shuffle(arr, seed) {
 }
 BIOMES.forEach((b, bi) => {
   const used = new Set([...b.like, ...b.legends]);
-  const rest = shuffle(SPECIES_KEYS.filter(k => !used.has(k)), bi + 7);
+  const rest = shuffle((b.spirit ? SPIRIT_KEYS : ANIMAL_KEYS).filter(k => !used.has(k)), bi + 7);
   const mid = rest.slice(0, PETS_PER_EGG - b.like.length - b.legends.length);
   // любимые виды яйца — в начале (часто), остальные — в середине, легенды — в самом конце (очень редко)
   b.list = [...b.like, ...mid, ...b.legends];
-  if (b.list.length !== PETS_PER_EGG) throw new Error('яйцо ' + b.key + ': ' + b.list.length);
+  if (b.list.length !== PETS_PER_EGG || new Set(b.list).size !== PETS_PER_EGG || b.list.some(k => !SPECIES[k])) throw new Error('яйцо ' + b.key + ': ' + b.list.length);
   b.idx = bi;
 });
 export const PET_COUNT = BIOMES.length * PETS_PER_EGG + 1; // + Админ Пэт
@@ -278,9 +295,10 @@ export function rollPet(rnd = Math.random, luck = 0) {
   return PETS_PER_EGG - 1;
 }
 
+// яйцо для высоты: самое высокое из тех, до которых долетел (номер яйца ≠ порядок по высоте)
 export function biomeAt(h) {
   let b = 0;
-  for (let i = 0; i < BIOMES.length; i++) if (h >= BIOMES[i].h) b = i;
+  for (let i = 0; i < BIOMES.length; i++) if (h >= BIOMES[i].h && BIOMES[i].h >= BIOMES[b].h) b = i;
   return b;
 }
 
@@ -309,7 +327,7 @@ export const petLuck = p => 0.02 * sizeOf(p);
 export const fmtSize = s => ('×' + (Math.round(s * 100) / 100)).replace('.', ',');
 
 // ---------- доход ----------
-export const tierBase = b => Math.round(Math.pow(2.75, b));
+export const tierBase = b => Math.round(Math.pow(2.75, tierOf(b)));
 // i = -1 — Админ Пэт
 export const ADMIN_INCOME = 300000000; // Админ Пэт всегда даёт 300 миллионов в секунду
 // ---------- ауры ----------

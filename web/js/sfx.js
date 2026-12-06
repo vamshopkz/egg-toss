@@ -32,6 +32,49 @@ export const SFX = {
   },
   run() { this.tone(120, 0.05, 'sine', 0.05); },
 
+  // ---------- глобальный вайп ----------
+  // шум через фильтр: type 'lowpass' | 'highpass' | 'bandpass'
+  noiseF(d = 0.5, vol = 0.2, type = 'lowpass', freq = 400, delay = 0, q = 0.7) {
+    if (!on || !ctx) return;
+    const t = ctx.currentTime + delay, n = Math.max(1, ctx.sampleRate * d | 0), b = ctx.createBuffer(1, n, ctx.sampleRate), a = b.getChannelData(0);
+    for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1;
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = type; f.frequency.value = freq; f.Q.value = q; s.buffer = b;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, d * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t); s.stop(t + d + 0.05);
+  },
+  // земля гудит и трясётся
+  quake(d = 2.5, vol = 0.35) { this.noiseF(d, vol, 'lowpass', 140); this.tone(42, d, 'sine', vol * 0.6, 0.8); this.tone(55, d * 0.8, 'triangle', vol * 0.25, 0.7, 0.2); },
+  // постройка рушится: грохот камней и брёвен
+  crash(k = 1) {
+    this.noiseF(0.9, 0.32 * k, 'lowpass', 600); this.tone(70, 0.5, 'sine', 0.3 * k, 0.5);
+    for (let i = 0; i < 6; i++) { const dl = 0.08 + Math.random() * 0.7; this.noiseF(0.12 + Math.random() * 0.15, 0.16 * k, 'bandpass', 500 + Math.random() * 1600, dl, 1.5); this.tone(90 + Math.random() * 120, 0.12, 'square', 0.05 * k, 0.6, dl); }
+  },
+  // новая постройка вырастает из земли: огонь ревёт или звенит лёд
+  rise(th = 1, k = 1) {
+    if (th === 1) { this.noiseF(1.2, 0.26 * k, 'bandpass', 700, 0, 0.6); this.tone(90, 1.0, 'sawtooth', 0.07 * k, 3); this.noiseF(0.8, 0.18 * k, 'highpass', 2500, 0.3); }
+    else if (th === 2) { this.noiseF(1.0, 0.14 * k, 'highpass', 3000); [1568, 1976, 2349, 3136].forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.06 * k, 0, 0.1 + i * 0.09)); this.tone(220, 0.8, 'sine', 0.08 * k, 2); }
+    else { this.noiseF(0.8, 0.15 * k, 'bandpass', 900); [523, 659, 784].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.07 * k, 0, 0.1 + i * 0.08)); }
+  },
+  // объявление вайпа: сирена (огонь) или колокола (снег)
+  alarm(th = 1) {
+    if (th === 1) for (let i = 0; i < 3; i++) { this.tone(220, 0.45, 'sawtooth', 0.11, 1.5, i * 0.5); this.tone(330, 0.45, 'square', 0.05, 1.5, i * 0.5); }
+    else if (th === 2) [1047, 1319, 1568, 2093, 1568, 2093].forEach((f, i) => { this.tone(f, 0.9, 'sine', 0.1, 0, i * 0.18); this.tone(f * 2.01, 0.6, 'sine', 0.03, 0, i * 0.18); });
+    else [784, 659, 523, 392].forEach((f, i) => this.tone(f, 0.4, 'triangle', 0.1, 0, i * 0.15));
+  },
+  // трещины в земле
+  cracks(th = 1) { for (let i = 0; i < 10; i++) { const dl = i * 0.18 + Math.random() * 0.1; this.noiseF(0.09, 0.22, 'highpass', 1800 + Math.random() * 2500, dl); if (th === 2) this.tone(2400 + Math.random() * 1500, 0.15, 'sine', 0.04, 0.7, dl); } },
+  // колесо фортуны падает с неба
+  boom() { this.noiseF(1.4, 0.45, 'lowpass', 220); this.tone(48, 1.2, 'sine', 0.45, 0.4); this.noiseF(0.5, 0.2, 'bandpass', 1200, 0.05); },
+  fall() { this.tone(1400, 1.6, 'sine', 0.06, 0.15); this.noiseF(1.6, 0.12, 'bandpass', 900, 0, 0.5); },
+  wheelTick() { this.tone(1800, 0.03, 'square', 0.05); },
+  wheelWin(big) { const n = big ? 9 : 5; for (let i = 0; i < n; i++) this.tone(523 * Math.pow(1.122, i), 0.22, 'triangle', 0.13, 0, i * 0.07); if (big) this.choir(1.2); },
+  // фон: потрескивание огня или вой ветра
+  ambient(th) {
+    if (th === 1) { for (let i = 0; i < 3; i++) this.noiseF(0.05 + Math.random() * 0.08, 0.05, 'highpass', 1500 + Math.random() * 2000, Math.random() * 0.8); }
+    else if (th === 2) this.noiseF(2.5, 0.035, 'bandpass', 500 + Math.random() * 400, 0, 2.5);
+  },
+
   // ---------- звук полёта яйца ----------
   // Чем выше летит яйцо, тем круче звук; выше 200 м — фанфары, гул ракеты, звоны, «пиу», хор.
   // Только для красоты: ни на шанс, ни на что другое звук не влияет.

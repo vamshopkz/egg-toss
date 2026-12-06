@@ -1,12 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.6.0';
-import * as M from './models.js?v=1.6.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.6.0';
-import { Particles, EggTrail } from './trails.js?v=1.6.0';
-import { Net, cleanName } from './net.js?v=1.6.0';
-import { UI } from './ui.js?v=1.6.0';
-import { SFX } from './sfx.js?v=1.6.0';
+import * as D from './data.js?v=1.7.0';
+import * as M from './models.js?v=1.7.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.7.0';
+import { Particles, EggTrail } from './trails.js?v=1.7.0';
+import { Net, cleanName } from './net.js?v=1.7.0';
+import { UI } from './ui.js?v=1.7.0';
+import { SFX } from './sfx.js?v=1.7.0';
+import { tickFx } from './worldfx.js?v=1.7.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize } from './event.js?v=1.7.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -26,6 +28,7 @@ function load() {
   return defaults();
 }
 const S = load();
+let EV = null, wipeT = 0; // глобальные вайпы (создаются ниже, когда готов интерфейс)
 const DEMO = Q.has('demo');
 if (DEMO) {
   Object.assign(S, { coins: 2.5e6, str: 3200, pen: 3, tm: 4, trails: ['sparks', 'hearts', 'fire'], trail: 'fire', server: -1 });
@@ -285,8 +288,8 @@ function updateFly(dt) {
   const vis = a < 1 ? 2.2 * a + 0.0 : 2.2 + 22 * Math.log(1 + a / 8);
   egg.position.set(f.from.x + (f.land.x - f.from.x) * tt, Math.max(0, done ? 0 : vis), f.from.z + (f.land.z - f.from.z) * tt);
   egg.rotation.x += dt * f.spin; egg.rotation.z += dt * f.spin * 0.6;
-  const b = Math.max(f.b, D.biomeAt(a));
-  if (b > f.b) {
+  const b = D.biomeAt(a); // яйца сравниваем по высоте: номер яйца не равен его порядку по высоте
+  if (D.BIOMES[b].h > D.BIOMES[f.b].h) {
     f.b = b; M.setEggBiome(egg, b); SFX.morph();
     burst(egg.position, 26, [D.BIOMES[b].egg[0], D.BIOMES[b].egg[1] === 'rainbow' ? '#ff4dff' : D.BIOMES[b].egg[1], '#ffffff'], 4);
     ui.toast(D.BIOMES[b].name + ' яйцо!', 'big', D.BIOMES[b].egg[1] === 'rainbow' ? '#ff4dff' : lighten(D.BIOMES[b].egg[1]));
@@ -504,6 +507,7 @@ function collide(p, r = 0.45) {
       p.x = bd.x + lx * c + lz * s; p.z = bd.z - lx * s + lz * c;
     }
   }
+  if (EV && EV.wheelHere()) box(EV.wheelPos.x, EV.wheelPos.z, 2.1, 2.1);
   for (const st of STALLS) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
   const m = 2.3;
   p.x = Math.max(-ZONE.x + m, Math.min(ZONE.x - m, p.x)); p.z = Math.max(-ZONE.z + m, Math.min(ZONE.z - m, p.z));
@@ -570,18 +574,43 @@ function onTap(x, y) {
   if (mode !== 'idle') return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
   for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
+  if (EV && EV.wheelHere() && ray.intersectObject(EV.wheelObj(), true).length) { goToStall('wheel'); return; }
   for (const bd of BOARDS) if (ray.intersectObject(W.boards[bd.kind], true).length) { SFX.click(); ui.openRecords(bd.kind); return; }
 }
 const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.x, 0, st.z + st.d / 2 + 1.4)]));
 // подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
 function goToStall(key = 'trail') {
   if (me.onTM) leaveTM();
+  if (key === 'wheel') { // к колесу фортуны: подходим с ближней стороны
+    if (!EV || !EV.wheelHere()) return;
+    const side = me.pos.z >= EV.wheelPos.z ? 1 : -1, spot = new THREE.Vector3(EV.wheelPos.x, 0, EV.wheelPos.z + side * 3.4);
+    if (me.pos.distanceTo(spot) < 2.5) { openWheel(); return; }
+    me.walkTo = spot; me.walkCb = openWheel; return;
+  }
   const door = DOORS[key];
   if (me.pos.distanceTo(door) < 2) { enterStall(key); return; }
   me.walkTo = door.clone(); me.walkCb = () => enterStall(key);
 }
 function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else ui.openShop(); }
-function nearStall() { for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key; return null; }
+function nearStall() {
+  for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key;
+  if (EV && EV.wheelHere() && Math.hypot(me.pos.x - EV.wheelPos.x, me.pos.z - EV.wheelPos.z) < 6) return 'wheel';
+  return null;
+}
+// ---------- колесо фортуны (во время вайпа, бесплатно, раз в 5 минут) ----------
+function openWheel() { me.walkTo = null; SFX.click(); ui.openWheel(); }
+function wheelWait() { return Math.max(0, (S.wheelT || 0) + WHEEL_CD - Date.now()); }
+function spinWheel() {
+  if (!EV || !EV.active || !EV.wheelHere()) return { err: 'Колесо фортуны бывает только во время вайпа' };
+  const w = wheelWait(); if (w > 0) return { wait: w };
+  const idx = rollPrize(), P = PRIZES[idx], dur = 5.2;
+  S.wheelT = Date.now();
+  if (P.t === 'coins') giveGift({ t: 'coins', v: P.v }); else if (P.t === 'admin') giveGift({ t: 'admin' }); else giveGift({ t: 'pet', p: { ...P.p } });
+  save();
+  const r = EV.spinTo(idx, dur);
+  if (idx <= 1) setTimeout(() => net.send({ t: 'H', b: P.t === 'admin' ? 24 : P.p.b, i: P.t === 'admin' ? -1 : P.p.i, r: P.t === 'admin' ? 4 : 2 }), dur * 1000);
+  return { idx, prize: P, dur, ...r };
+}
 function readInput() {
   let x = 0, y = 0;
   if (keys.KeyA || keys.ArrowLeft) x -= 1; if (keys.KeyD || keys.ArrowRight) x += 1;
@@ -624,6 +653,7 @@ function updateCamera(dt) {
   if (!camInit) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
   camPos.lerp(tp, k); camLook.lerp(tl, k);
   camera.position.copy(camPos); camera.lookAt(camLook);
+  if (EV && EV.shake > 0.01) { const k = Math.min(0.6, EV.shake); camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; }
 }
 function toScreen(v) { const p = v.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }
 
@@ -992,9 +1022,12 @@ const G = {
   },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
+  startCharge, releaseCharge, hatchTap, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
+// глобальные вайпы (огонь и снег) и колесо фортуны
+EV = createEvents({ W, scene, burst: (p, n, c, sp) => burst(p, n, c, sp), toast: (t, k, c) => ui.toast(t, k, c), camera });
+G.EV = EV;
 window.G = G; G.ui = ui;
 
 // деньги, пока игры не было (половина, не больше 2 часов)
@@ -1078,6 +1111,8 @@ function step(dt) {
   W.follow(me.pos, dt);
   // кнопка «Зайти в ларёк»
   ui.ctx(mode === 'idle' && !ui.isOpen() && !afk.on ? nearStall() : null);
+  // вайп: текстуры, искры/снег, колесо
+  tickFx(dt); if (EV) { EV.update(dt); W.atmos.update(dt, me.pos); wipeT -= dt; if (wipeT <= 0) { wipeT = 0.5; ui.wipeStatus(EV.status()); } }
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; ui.update(); }
   saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
 }

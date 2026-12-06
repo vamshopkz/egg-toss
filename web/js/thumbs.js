@@ -1,7 +1,7 @@
 // Маленькие картинки для меню: питомцы, заборы, дорожки. Рисуются по очереди, чтобы не тормозило.
 import * as THREE from 'three';
-import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen } from './models.js?v=1.6.0';
-import { BIOMES } from './data.js?v=1.6.0';
+import { makePet, buildFence, buildTreadmill, eggCanvas, drawScreen, PET_T } from './models.js?v=1.7.0';
+import { BIOMES } from './data.js?v=1.7.0';
 
 let R, S, cam, env;
 function init() {
@@ -19,7 +19,10 @@ function init() {
 function snap(obj, w, h, setup) {
   init();
   R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix();
+  // на картинке питомец не дышит и не моргает (время = 0 — глазки открыты)
+  const t = PET_T.value; PET_T.value = 0;
   S.add(obj); setup(); R.render(S, cam); S.remove(obj);
+  PET_T.value = t;
   return R.domElement.toDataURL('image/png');
 }
 const cache = new Map();

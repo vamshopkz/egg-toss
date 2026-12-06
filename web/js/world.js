@@ -1,7 +1,8 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.6.0';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.6.0';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.7.0';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.7.0';
+import { fxify, dress, decorate, edgePoints, textures, createAtmos, defaultTheme } from './worldfx.js?v=1.7.0';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
 // посередине карты — таблица рекордов, по бокам — ларьки; справа за ларьком продажи — автомат слияния
@@ -21,7 +22,16 @@ export const PLOT_POS = Array.from({ length: PLOTS }, (_, k) => {
 
 const SKY = [[0, '#7cc8ff', '#d8f0ff'], [400, '#4fa2f5', '#b8e0ff'], [1500, '#2b6ad6', '#7ab4f0'], [4000, '#17307a', '#3a5ab0'], [9000, '#0b1240', '#1e2a6a'], [25000, '#05061a', '#120c3a'], [70000, '#0a0018', '#2a0a3a']];
 const _a = new THREE.Color(), _b = new THREE.Color();
+// небо в огненной и снежной теме (у земли; высоко в космосе тема не видна)
+const THEME_SKY = { 1: ['#5a0c02', '#ff7a2a', '#ff9a4a'], 2: ['#8fb0d8', '#eef6ff', '#e6f2ff'] };
+const SKYMIX = { th: 0, k: 0 };
+export function setSkyTheme(th, k) { SKYMIX.th = th; SKYMIX.k = k; }
 function skyAt(h, i) {
+  const c = skyAt0(h, i);
+  if (SKYMIX.k > 0 && THEME_SKY[SKYMIX.th]) c.lerp(_b.set(THEME_SKY[SKYMIX.th][i]), SKYMIX.k * Math.max(0, 1 - h / 2500));
+  return c;
+}
+function skyAt0(h, i) {
   for (let k = 1; k < SKY.length; k++) if (h < SKY[k][0]) {
     const t = (h - SKY[k - 1][0]) / (SKY[k][0] - SKY[k - 1][0]);
     return _a.set(SKY[k - 1][i]).lerp(_b.set(SKY[k][i]), t).clone();
@@ -63,18 +73,20 @@ export function createWorld(renderer) {
   W.sun = sun;
 
   // земля
-  const gc = document.createElement('canvas'); gc.width = gc.height = 256; const gx = gc.getContext('2d');
-  gx.fillStyle = '#86c95a'; gx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2200; i++) { gx.fillStyle = Math.random() < 0.5 ? 'rgba(60,140,50,0.35)' : 'rgba(190,235,120,0.35)'; gx.fillRect(Math.random() * 256, Math.random() * 256, 2, 4); }
-  const gt = new THREE.CanvasTexture(gc); gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(70, 70); gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = 4;
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.MeshStandardMaterial({ map: gt, roughness: 1 }));
+  // трава — нарисованная текстура (worldfx.js), без швов и с крупными пятнами
+  // трещины на земле во время вайпа: одна общая «ручка» для земли и дорожек
+  W.crack = { value: 0 }; W.crackCol = { value: new THREE.Color('#ff6a00') }; W.crackE = { value: 2.2 };
+  const CR = { crack: W.crack, crackCol: W.crackCol, crackE: W.crackE };
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64), fxify(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), { det: 'grass', s: 0.2, k: 1, m: 1.0, macro: 0.7, ground: true, ...CR }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   W.ground = ground;
   // дорожки внутри зоны
-  const pathMat = new THREE.MeshStandardMaterial({ color: '#ead9a8', roughness: 1 });
+  const pathMat = fxify(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), { det: 'cobble', s: 0.28, k: 1, m: 1.0, macro: 0.3, ground: true, ...CR });
+  W.flat = [ground];
   const p1 = new THREE.Mesh(new THREE.BoxGeometry(ZONE.x * 2 - 4, 0.04, 10), pathMat); p1.position.y = 0.02; p1.receiveShadow = true; scene.add(p1);
-  const p2 = new THREE.Mesh(new THREE.BoxGeometry(8, 0.04, ZONE.z - 5), pathMat); p2.position.set(0, 0.021, (ZONE.z + 5) / 2); p2.receiveShadow = true; scene.add(p2);
-  for (const q of PLOT_POS) { const pad = new THREE.Mesh(new THREE.BoxGeometry(30, 0.03, 20), new THREE.MeshStandardMaterial({ color: '#9ed46c', roughness: 1 })); pad.position.set(q.x - 0.5, 0.015, q.z); pad.receiveShadow = true; scene.add(pad); }
+  const p2 = new THREE.Mesh(new THREE.BoxGeometry(8, 0.04, ZONE.z - 5), pathMat); p2.position.set(0, 0.021, (ZONE.z + 5) / 2); p2.receiveShadow = true; scene.add(p2); W.flat.push(p1, p2);
+  const padMat = fxify(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), { det: 'lawn', s: 0.22, k: 1, m: 1.0, macro: 0.2, ground: true, ...CR });
+  for (const q of PLOT_POS) { const pad = new THREE.Mesh(new THREE.BoxGeometry(30, 0.03, 20), padMat); pad.position.set(q.x - 0.5, 0.015, q.z); pad.receiveShadow = true; scene.add(pad); W.flat.push(pad); }
 
   // стена закрытой зоны
   const P = new Parts();
@@ -103,6 +115,13 @@ export function createWorld(renderer) {
   P.box('#a8a294', [0, 5.6, Z], [G * 2 + 2.5, 1.0, 1.4]);
   const wm = new THREE.Mesh(P.build((r, n, o) => o.set(r)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
   wm.castShadow = true; wm.receiveShadow = true; scene.add(wm);
+  // стены — каменные кирпичи; в огненный вайп по верху горит огонь, в снежный — висят сосульки
+  const wg = new THREE.Group(); scene.remove(wm); wg.add(wm); scene.add(wg); W.walls = wg;
+  dress(wg, { det: 'bricks', s: 0.62, k: 0.95, m: 1.3 });
+  { const pts = [], y = wallH + 1.0, st = 3.0; const side = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / st); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; pts.push(new THREE.Vector3(ax + (bx - ax) * t, y, az + (bz - az) * t)); } };
+    side(-X, -Z, X, -Z); side(X, -Z, X, Z); side(X, Z, G + 1, Z); side(-G - 1, Z, -X, Z); side(-X, Z, -X, -Z);
+    for (const [tx, tz] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z], [-G - 0.5, Z], [G + 0.5, Z]]) pts.push(new THREE.Vector3(tx, 7.6, tz));
+    decorate(wg, pts, { flame: 1.9, ice: 1.5 }); }
   const gs = makeSign('ЗОНА ЗАГОНОВ', '#fff36b'); gs.position.set(0, 4.7, Z - 1.05); gs.scale.setScalar(2.2); scene.add(gs);
   // часть таблички-столбиков не нужна: прячем ножки, оставляем доску
   gs.children[0].visible = false;
@@ -121,7 +140,8 @@ export function createWorld(renderer) {
     bush(T, x, z, rnd);
   }
   const tm = new THREE.Mesh(T.build((r, n, o) => o.set(r)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
-  tm.castShadow = true; tm.receiveShadow = true; scene.add(tm);
+  tm.castShadow = true; tm.receiveShadow = true; scene.add(tm); W.trees = tm;
+  dress(tm, { det: 'bark', s: 1.1, k: 0.4, m: 1.15 });
 
   // облака
   const clouds = new THREE.Group(); const C = new Parts();
@@ -130,22 +150,22 @@ export function createWorld(renderer) {
     for (let k = 0; k < 5; k++) C.sph('#ffffff', [x + (k - 2) * 4.5, y + Math.sin(k * 2) * 1.5, z + (rnd() - 0.5) * 4], [5 + rnd() * 2, 3 + rnd() * 1.5, 4], null, 10);
   }
   const cm = new THREE.Mesh(C.build((r, n, o) => o.set(r)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.35 }));
-  clouds.add(cm); scene.add(clouds); W.clouds = clouds;
+  clouds.add(cm); scene.add(clouds); W.clouds = clouds; W.cloudMat = cm.material;
 
   // ларёк
   W.stalls = {};
-  for (const st of STALLS) { const g = makeStall(st.key); g.position.set(st.x, 0, st.z); scene.add(g); W.stalls[st.key] = g; }
+  for (const st of STALLS) { const g = makeStall(st.key); g.position.set(st.x, 0, st.z); scene.add(g); W.stalls[st.key] = g; dress(g, { det: st.key === 'fuse' ? 'fine' : 'planks', s: 0.9, k: 0.55, m: 1.2 }); decorate(g, edgePoints(g, 1.1, 0.1), { flame: 0.9, ice: 0.8 }); }
   W.boards = {};
-  for (const bd of BOARDS) { const g = makeBoard(bd.kind); g.position.set(bd.x, 0, bd.z); g.rotation.y = bd.rot; scene.add(g); W.boards[bd.kind] = g; }
+  for (const bd of BOARDS) { const g = makeBoard(bd.kind); g.position.set(bd.x, 0, bd.z); g.rotation.y = bd.rot; scene.add(g); W.boards[bd.kind] = g; dress(g, { det: 'planks', s: 1.0, k: 0.5 }); }
   // каменная площадка-полукруг под таблицами
-  const plaza = new THREE.Mesh(new THREE.RingGeometry(ARC.r - 2.2, ARC.r + 2.4, 40, 1, Math.PI / 2 - ARC.a - 0.5, ARC.a * 2 + 1.0), new THREE.MeshStandardMaterial({ color: '#d9cbb0', roughness: 1 }));
-  plaza.rotation.x = -Math.PI / 2; plaza.position.set(ARC.x, 0.035, ARC.z); plaza.receiveShadow = true; scene.add(plaza);
+  const plaza = new THREE.Mesh(new THREE.RingGeometry(ARC.r - 2.2, ARC.r + 2.4, 40, 1, Math.PI / 2 - ARC.a - 0.5, ARC.a * 2 + 1.0), fxify(new THREE.MeshStandardMaterial({ color: '#e8e2d6', roughness: 1 }), { det: 'cobble', s: 0.4, k: 1, m: 1.0, ground: true, ...CR }));
+  plaza.rotation.x = -Math.PI / 2; plaza.position.set(ARC.x, 0.035, ARC.z); plaza.receiveShadow = true; scene.add(plaza); W.flat.push(plaza);
 
   // участки
   for (let k = 0; k < PLOTS; k++) {
     const q = PLOT_POS[k];
     const g = new THREE.Group(); scene.add(g);
-    const sign = makeSign('Свободно', '#ffffff'); sign.position.set(q.sign.x, 0, q.sign.z); sign.rotation.y = q.sign.rot; scene.add(sign);
+    const sign = makeSign('Свободно', '#ffffff'); sign.position.set(q.sign.x, 0, q.sign.z); sign.rotation.y = q.sign.rot; scene.add(sign); sign.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial && o.material.map) o.material.userData.tint = true; }); dress(sign, { det: 'planks', s: 1.6, k: 0.55 });
     const pets = new THREE.Group(); scene.add(pets);
     W.plots.push({ k, q, g, sign, pets, pen: -1, tmL: -1, owner: null, fence: null, floor: null, tm: null, half: penHalf(0), petObjs: [] });
     setPlot(W, k, { pen: 0, tm: -1, name: null });
@@ -153,6 +173,7 @@ export function createWorld(renderer) {
 
   // небо по высоте: h — на какой высоте яйцо (метры)
   W.setAltitude = (h) => {
+    W.alt = h;
     const top = skyAt(h, 1), bot = skyAt(h, 2);
     skyMat.uniforms.top.value.copy(top); skyMat.uniforms.bottom.value.copy(bot);
     scene.fog.color.copy(bot);
@@ -164,6 +185,8 @@ export function createWorld(renderer) {
     sun.position.set(p.x + 20, 40, p.z + 25); sun.target.position.set(p.x, 0, p.z);
     clouds.rotation.y += dt * 0.003;
   };
+  W.hemi = hemi; W.skyMat = skyMat; W.stars = stars;
+  W.atmos = createAtmos(scene);
   W.setAltitude(0);
   return W;
 }
@@ -176,13 +199,17 @@ export function setPlot(W, k, { pen, tm, name, color }) {
     if (P.floor) { P.g.remove(P.floor); P.floor.geometry.dispose(); }
     P.half = penHalf(pen);
     P.fence = buildFence(pen, P.half, q.side); P.fence.position.set(q.pen.x, 0, q.pen.z); P.g.add(P.fence);
+    dress(P.fence, { det: 'planks', s: 1.2, k: 0.55, m: 1.2 });
+    decorate(P.fence, edgePoints(P.fence, 1.7), { flame: 0.75, ice: 0.6 });
     P.floor = penFloor(pen, P.half); P.floor.position.set(q.pen.x, 0.03, q.pen.z); P.g.add(P.floor);
+    P.floor.material.color.lerp(new THREE.Color('#ffffff'), 0.6);
+    dress(P.floor, { det: 'lawn', s: 0.32, k: 1, m: 1.12, ground: true });
     P.pen = pen;
   }
   if (P.tmL !== tm) {
     if (P.tm) P.g.remove(P.tm);
     P.tm = null;
-    if (tm >= 0) { P.tm = buildTreadmill(tm); P.tm.position.set(q.tm.x, 0, q.tm.z); P.tm.rotation.y = q.tm.rot; P.g.add(P.tm); }
+    if (tm >= 0) { P.tm = buildTreadmill(tm); P.tm.position.set(q.tm.x, 0, q.tm.z); P.tm.rotation.y = q.tm.rot; P.g.add(P.tm); dress(P.tm, { det: 'fine', s: 2, k: 0.4 }); }
     P.tmL = tm;
   }
   const label = name || 'Свободно';

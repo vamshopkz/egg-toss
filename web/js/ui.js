@@ -1,8 +1,9 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.6.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.6.0';
-import { trailPreview } from './trails.js?v=1.6.0';
-import { SFX } from './sfx.js?v=1.6.0';
+import * as D from './data.js?v=1.7.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.7.0';
+import { trailPreview } from './trails.js?v=1.7.0';
+import { SFX } from './sfx.js?v=1.7.0';
+import { PRIZES, drawWheelFace } from './event.js?v=1.7.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -47,6 +48,8 @@ export class UI {
     this.top = el('div', 'hud hud-top');
     this.srv = el('div', 'srv', '<i></i><span>Один</span>');
     this.top.append(this.srv);
+    // полоска вайпа: «Огненный вайп через 12:34» / «Снежный вайп · ещё 41:12»
+    this.wipe = el('div', 'wipe'); document.body.append(this.wipe);
     this.tr = el('div', 'hud hud-tr');
     const bPets = el('button', 'btn orange rbtn', IC.face); bPets.title = 'Мои питомцы'; bPets.onclick = () => { SFX.click(); this.openPets(); };
     const bSet = el('button', 'btn gray rbtn', IC.gear); bSet.title = 'Настройки'; bSet.onclick = () => { SFX.click(); this.openSettings(); };
@@ -203,6 +206,7 @@ export class UI {
     this.ctxKey = key;
     if (key === 'sell') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Продать питомцев</span>'; }
     else if (key === 'fuse') { this.ctxBtn.className = 'btn purple ctx on'; this.ctxBtn.innerHTML = IC.fuse + '<span>Объединить питомцев</span>'; }
+    else if (key === 'wheel') { this.ctxBtn.className = 'btn orange ctx on wheelctx'; this.ctxBtn.innerHTML = IC.star + '<span>Крутить колесо фортуны!</span>'; }
     else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
   }
   // ---------- клетки инвентаря ----------
@@ -433,7 +437,7 @@ export class UI {
       sel(t2); b.innerHTML = '';
       b.append(el('div', 'info', `Чем выше бросок, тем круче яйцо. Ты бросал до ${D.fmtH(S.best || 0)}. Нажми на яйцо, чтобы увидеть, кто в нём живёт.`));
       const grid = el('div', 'eggs');
-      D.BIOMES.forEach((B, bi) => {
+      D.BIOME_ORDER.forEach(bi => { const B = D.BIOMES[bi]; // по высоте, новые яйца — на своих местах
         const n = B.list.filter((_, i) => S.found[bi + ':' + i]).length + (S.found[bi + ':-1'] ? 1 : 0);
         const c = el('button', 'ecard' + ((S.best || 0) >= B.h || n ? '' : ' locked'));
         c.append(eggIcon(bi), el('div', 'nm', esc(B.name)), el('div', 'sub', 'от ' + D.fmtH(B.h)), el('div', 'sub', `${n}/${D.PETS_PER_EGG + 1}`));
@@ -587,6 +591,65 @@ export class UI {
       };
       fill();
     });
+  }
+
+  // ---------- вайп ----------
+  wipeStatus(st) {
+    if (!st) { this.wipe.className = 'wipe'; return; }
+    const cls = 'wipe on ' + (st.kind ? 'k' + st.kind : 'soon' + st.nk);
+    if (this.wipe.className !== cls) this.wipe.className = cls;
+    if (this.wipe.textContent !== st.text) this.wipe.textContent = st.text;
+  }
+  // ---------- колесо фортуны: бесплатно, раз в 5 минут ----------
+  openWheel() {
+    const G = this.G, n = PRIZES.length;
+    const b = this.open('Колесо фортуны', 'orange', null);
+    const main = el('div', 'wh-main'), wrap = el('div', 'wh-wrap'), disc = el('div', 'wh-disc');
+    const cv = document.createElement('canvas'); cv.width = cv.height = 640; drawWheelFace(cv.getContext('2d'), 640);
+    disc.append(cv); wrap.append(disc, el('div', 'wh-ptr'));
+    const side = el('div', 'wh-side');
+    const btn = el('button', 'btn orange wh-go', 'Крутить бесплатно!');
+    const note = el('div', 'info wh-note', '');
+    const res = el('div', 'wh-res');
+    const list = el('div', 'wh-list');
+    PRIZES.forEach(P => list.append(el('div', 'wh-row', `<i style="background:${P.c}"></i><span>${esc(P.name)}</span><b>${Math.round(P.ch * 100)} %</b>`)));
+    side.append(btn, note, res, list); main.append(wrap, side); b.append(main);
+    let spinning = false, rot = this.whRot || 0;
+    const put = a => { cv.style.transform = `rotate(${-a}rad)`; };
+    put(rot);
+    const mm = ms => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    const refresh = () => {
+      if (spinning) return;
+      if (!G.wipe) { btn.disabled = true; btn.textContent = 'Колеса сейчас нет'; note.textContent = 'Колесо фортуны прилетает во время вайпа.'; return; }
+      const w = G.wheelWait();
+      btn.disabled = w > 0; btn.textContent = w > 0 ? 'Подожди ' + mm(w) : 'Крутить бесплатно!';
+      note.textContent = w > 0 ? 'Колесо бесплатное. Крутить можно раз в 5 минут.' : 'Бесплатно! Жми и выигрывай!';
+    };
+    refresh();
+    const iv = setInterval(() => { if (!b.isConnected) { clearInterval(iv); return; } refresh(); }, 500);
+    btn.onclick = () => {
+      if (spinning) return;
+      SFX.unlock();
+      const r = G.spinWheel();
+      if (r.err) { this.toast(r.err); return; }
+      if (r.wait) { refresh(); return; }
+      spinning = true; btn.disabled = true; btn.textContent = 'Крутится…'; res.innerHTML = '';
+      const a0 = r.a0, a1 = r.a1, T0 = performance.now(), D2 = r.dur * 1000, seg = Math.PI * 2 / n;
+      let lastSeg = Math.floor(a0 / seg);
+      const tick = () => {
+        const k = Math.min(1, (performance.now() - T0) / D2), e = 1 - Math.pow(1 - k, 4), a = a0 + (a1 - a0) * e;
+        put(a); const sg = Math.floor(a / seg); if (sg !== lastSeg) { lastSeg = sg; SFX.wheelTick(); }
+        if (k < 1) { requestAnimationFrame(tick); return; }
+        rot = this.whRot = a1 % (Math.PI * 2); put(rot); spinning = false;
+        const P = r.prize, big = P.t !== 'coins';
+        SFX.wheelWin(big);
+        res.className = 'wh-res on' + (big ? ' big' : '');
+        res.innerHTML = `<div class="t">Ты выиграл:</div><div class="p" style="color:${P.c}">${esc(P.name)}!</div>` + (P.t === 'coins' ? '' : '<div class="s">Питомец уже у тебя на ферме или в инвентаре</div>');
+        this.toast('Колесо фортуны: ' + P.name + '!', 'big', P.c);
+        refresh();
+      };
+      requestAnimationFrame(tick);
+    };
   }
 
   // ---------- автомат слияния ----------

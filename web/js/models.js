@@ -1,7 +1,8 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.6.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.7.0';
+import { spiritParts } from './spirits.js?v=1.7.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -87,6 +88,12 @@ function onBody(c, r, az, el, k = 0.97) {
 function petParts(key, b) {
   if (key === 'admin') return adminParts();
   const S = SPECIES[key], P = new Parts(), ex = new Set(S.ex || []);
+  // волшебные существа собираются в spirits.js; глазки и корону рисуем здесь
+  if (S.mode === 'spirit') {
+    const A = spiritParts(P, S, { eye: cuteEye, crown });
+    accessory(P, BIOMES[b].acc, A.F, A.top, A);
+    return P;
+  }
   const [bx, by, bz] = S.body;
   let y0, F, top, T, W, back;
   const limb = ex.has('darklimbs') ? 'second' : 'main';
@@ -181,6 +188,7 @@ function petParts(key, b) {
       P.sph('white', [sx * 0.1, y0 + by + 0.2, bz * 0.55], 0.065);
       P.sph('eye', [sx * 0.1, y0 + by + 0.21, bz * 0.55 + 0.04], 0.04);
       P.sph('white', [sx * 0.1 + 0.015, y0 + by + 0.235, bz * 0.55 + 0.075], 0.013);
+      blinkTag(P, P.items.length - 3, y0 + by + 0.2);
     }
     F = { c: [0, y0, 0], rx: bx, ry: by, rz: bz, noEyes: 1 };
     T = [0, y0, -bz]; W = [bx * 0.7, y0 + by * 0.5, -bz * 0.3]; back = [0, y0 + by * 0.9, -bz * 0.3];
@@ -205,6 +213,8 @@ function petParts(key, b) {
       P.seg('main', [sx * 0.05, 0.42, hc[2]], [sx * 0.1, 0.62, hc[2] + 0.05], 0.03, 0.025);
       P.sph('white', [sx * 0.1, 0.66, hc[2] + 0.05], 0.055);
       P.sph('eye', [sx * 0.1, 0.665, hc[2] + 0.09], 0.032);
+      P.sph('white', [sx * 0.1 + 0.012, 0.68, hc[2] + 0.115], 0.01, null, 6);
+      blinkTag(P, P.items.length - 3, 0.66);
     }
     F = { c: hc, rx: 0.15, ry: 0.17, rz: 0.15, noEyes: 1 };
     T = [0, y0, -bz]; W = [0.12, 0.5, -0.1]; back = [0, 0.7, -0.1];
@@ -221,7 +231,22 @@ function petParts(key, b) {
   return P;
 }
 
-function eyeSize(F, ex) { return Math.min(F.rx, F.ry) * (ex.has('bigeyes') ? 0.3 : 0.23); }
+function eyeSize(F, ex) { return Math.min(F.rx, F.ry) * (ex.has('bigeyes') ? 0.31 : 0.245); }
+
+// пометить последние фигуры как глазки: шейдер иногда «моргает» ими к центру cy
+function blinkTag(P, from, cy) { for (let k = from; k < P.items.length; k++) P.items[k].bk = cy; }
+// милый глазик: белок, большой зрачок и два блика (большой сверху, маленький снизу)
+function cuteEye(P, p, er, sx, pupil = 'eye') {
+  const i0 = P.items.length;
+  P.sph('white', p, [er, er * 1.1, er * 0.75]);
+  P.sph(pupil, [p[0], p[1] - er * 0.05, p[2] + er * 0.4], [er * 0.76, er * 0.84, er * 0.5]);
+  P.sph('white', [p[0] + sx * er * 0.26, p[1] + er * 0.33, p[2] + er * 0.84], er * 0.28, null, 10);
+  P.sph('white', [p[0] - sx * er * 0.24, p[1] - er * 0.3, p[2] + er * 0.82], er * 0.12, null, 8);
+  blinkTag(P, i0, p[1]);
+}
+
+// ротик «ω» под носиком
+function mouthW(P, p, w) { for (const sx of [-1, 1]) P.tor('dark', [p[0] + sx * w, p[1], p[2]], w, w * 0.2, [0, 0, PI], PI, 10); }
 
 function face(P, F, S, ex, b) {
   if (F.noEyes) return;
@@ -231,22 +256,22 @@ function face(P, F, S, ex, b) {
     for (const sx of [-1, 1]) {
       const p = [F.c[0] + sx * F.rx * 0.45, F.c[1] + F.ry * 0.75, F.c[2] + F.rz * 0.35];
       P.sph('main', p, er * 1.5);
+      const i0 = P.items.length;
       P.sph('white', [p[0], p[1] + er * 0.3, p[2] + er * 0.8], er);
-      P.sph(pupil, [p[0], p[1] + er * 0.3, p[2] + er * 1.35], er * 0.6);
-      P.sph('white', [p[0] + er * 0.25, p[1] + er * 0.6, p[2] + er * 1.7], er * 0.22);
+      P.sph(pupil, [p[0], p[1] + er * 0.3, p[2] + er * 1.32], er * 0.66);
+      P.sph('white', [p[0] + sx * er * 0.25, p[1] + er * 0.6, p[2] + er * 1.75], er * 0.24, null, 10);
+      P.sph('white', [p[0] - sx * er * 0.2, p[1] + er * 0.05, p[2] + er * 1.8], er * 0.1, null, 8);
+      blinkTag(P, i0, p[1] + er * 0.3);
     }
   } else {
     for (const sx of [-1, 1]) {
       if (ex.has('patches')) P.sph('second', onFace(F, sx * 0.36, 0.06, -0.04), [er * 1.45, er * 1.75, er * 0.9], [0, 0, sx * 0.5]);
-      const p = onFace(F, sx * 0.36, 0.1, -0.06);
-      P.sph('white', p, [er, er * 1.08, er * 0.75]);
-      P.sph(pupil, [p[0], p[1] - er * 0.06, p[2] + er * 0.42], [er * 0.68, er * 0.74, er * 0.5]);
-      P.sph('white', [p[0] + sx * er * 0.22, p[1] + er * 0.32, p[2] + er * 0.82], er * 0.24);
+      cuteEye(P, onFace(F, sx * 0.36, 0.1, -0.06), er, sx, pupil);
     }
   }
   if (ex.has('mask')) P.sph('accent', onFace(F, 0, 0.1, -0.12), [F.rx * 0.88, F.ry * 0.3, F.rz * 0.3]);
-  // щёчки
-  if (!['fish', 'octo'].includes(S.mode)) for (const sx of [-1, 1]) P.sph('pink', onFace(F, sx * 0.56, -0.2, -0.05), [er * 0.75, er * 0.42, er * 0.3]);
+  // щёчки — мягкий румянец
+  if (!['fish', 'octo'].includes(S.mode)) for (const sx of [-1, 1]) P.sph('#ff9cbc', onFace(F, sx * 0.58, -0.2, -0.05), [er * 0.82, er * 0.46, er * 0.3], null, 10);
   snout(P, F, S, ex);
 }
 
@@ -256,8 +281,8 @@ function snout(P, F, S, ex) {
   const front = onFace(F, 0, -0.22, 0);
   const smile = () => P.tor('dark', onFace(F, 0, -0.3, 0.02), rx * 0.13, 0.012, [0, 0, PI], PI, 12);
   switch (s) {
-    case 'short': P.sph('second', front, [rx * 0.36, ry * 0.25, rz * 0.22]); P.sph('nose', [front[0], front[1] + ry * 0.1, front[2] + rz * 0.18], [rx * 0.1, ry * 0.07, rz * 0.07]); break;
-    case 'muzzle': P.sph('second', front, [rx * 0.42, ry * 0.3, rz * 0.3]); P.sph('nose', [front[0], front[1] + ry * 0.12, front[2] + rz * 0.26], [rx * 0.13, ry * 0.09, rz * 0.09]); break;
+    case 'short': P.sph('second', front, [rx * 0.36, ry * 0.25, rz * 0.22]); P.sph('nose', [front[0], front[1] + ry * 0.1, front[2] + rz * 0.18], [rx * 0.1, ry * 0.07, rz * 0.07]); mouthW(P, [front[0], front[1] - ry * 0.02, front[2] + rz * 0.2], rx * 0.055); break;
+    case 'muzzle': P.sph('second', front, [rx * 0.42, ry * 0.3, rz * 0.3]); P.sph('nose', [front[0], front[1] + ry * 0.12, front[2] + rz * 0.26], [rx * 0.13, ry * 0.09, rz * 0.09]); mouthW(P, [front[0], front[1] - ry * 0.02, front[2] + rz * 0.28], rx * 0.07); break;
     case 'long': {
       const p = [front[0], front[1] + ry * 0.02, front[2] + rz * 0.18];
       P.sph('main', p, [rx * 0.33, ry * 0.27, rz * 0.5]);
@@ -285,7 +310,7 @@ function snout(P, F, S, ex) {
     case 'point': P.sph('second', [front[0], front[1], front[2] + rz * 0.12], [rx * 0.22, ry * 0.18, rz * 0.4]); P.sph('nose', [front[0], front[1] + ry * 0.03, front[2] + rz * 0.5], rx * 0.08); break;
     case 'face': P.sph('second', onFace(F, 0, -0.05, -0.18), [rx * 0.72, ry * 0.7, rz * 0.32]); P.sph('nose', [front[0], front[1] + ry * 0.08, front[2] + rz * 0.12], [rx * 0.1, ry * 0.06, rz * 0.06]); smile(); break;
     case 'nose': P.sph('nose', [front[0], front[1] + ry * 0.05, front[2] + rz * 0.05], [rx * 0.2, ry * 0.25, rz * 0.15]); break;
-    default: smile();
+    default: if (!ex.has('smile')) smile(); // у кого есть большая улыбка (лягушка, слайм) — вторую не рисуем
   }
   if (ex.has('whiskers')) for (const sx of [-1, 1]) for (const dy of [0.02, -0.04]) P.seg('dark', [front[0] + sx * rx * 0.22, front[1] + dy, front[2] + rz * 0.12], [front[0] + sx * rx * 0.72, front[1] + dy * 2.5, front[2] + rz * 0.02], 0.006, 0.004, 4);
   if (ex.has('fangs')) for (const sx of [-1, 1]) P.cone('white', [front[0] + sx * rx * 0.1, front[1] - ry * 0.12, front[2] + rz * 0.02], 0.02, 0.06, [PI, 0, 0], 5);
@@ -583,21 +608,141 @@ function petColorFn(key, b, r) {
 
 const SIZE = { mouse: 0.72, hamster: 0.75, chick: 0.7, ladybug: 0.72, bee: 0.72, snail: 0.75, frog: 0.8, duck: 0.8, bunny: 0.85, squirrel: 0.85, hedgehog: 0.8, bat: 0.8, fish: 0.8, crab: 0.85, elephant: 1.3, hippo: 1.2, rhino: 1.25, whale: 1.3, bear: 1.15, dragon: 1.3, giraffe: 1.35, horse: 1.2, unicorn: 1.25, griffin: 1.25, dino: 1.2, shark: 1.15, admin: 1.45 };
 const HOVER = { fish: 1, shark: 1, whale: 1, octopus: 0, bat: 1, bee: 1, admin: 1 };
+// ---------- узор на шкурке ----------
+// У каждого вида свой узор: [вид, масштаб, сила, свечение, цвет]. Узор рисует шейдер прямо по форме тела (без картинок).
+// Вид: 1 пятнышки, 2 полоски, 3 дольки, 4 пояски, 5 мех, 6 пятна, 7 чешуйки/пёрышки, 8 трещинки, 9 искорки,
+// 10 завитки, 11 живое пламя, 12 радуга, 13 кратеры. Сила меньше нуля — узор наоборот (у жирафа пятна, а не линии).
+// Цвет: dk — темнее шкурки, lt — светлее, se / ac — второй цвет / акцент из палитры, или '#rrggbb'. Яйцо слегка подкрашивает узор.
+// Узор ложится только на части основного цвета (main). У волшебных существ узор задан в spirits.js (tx).
+const TEX = {
+  cat: [2, 5, 0.3, 0, 'dk'], dog: [6, 2.2, 0.6, 0, 'se'], bunny: [5, 7, 0.25, 0, 'dk'], mouse: [5, 8, 0.3, 0, 'dk'], hamster: [6, 2.5, 0.65, 0, 'se'],
+  pig: [1, 7, 0.35, 0, '#ff7f9a'], cow: [6, 2.2, 0.95, 0, 'se'], sheep: [5, 10, 0.3, 0, 'dk'], fox: [5, 6, 0.25, 0, 'dk'], wolf: [5, 6, 0.35, 0, 'dk'],
+  bear: [5, 7, 0.3, 0, 'dk'], panda: [5, 8, 0.15, 0, 'dk'], raccoon: [5, 6, 0.3, 0, 'dk'], tiger: [2, 7, 0.8, 0, 'ac'], lion: [5, 5, 0.25, 0, 'dk'],
+  monkey: [5, 6, 0.3, 0, 'dk'], elephant: [8, 4, 0.2, 0, 'dk'], giraffe: [7, 5, -0.85, 0, 'se'], hippo: [1, 6, 0.25, 0, 'dk'], penguin: [5, 9, 0.12, 0, 'lt'],
+  owl: [7, 9, 0.2, 0, 'dk'], chick: [5, 9, 0.25, 0, 'lt'], duck: [7, 8, 0.2, 0, 'dk'], parrot: [7, 10, 0.12, 0, 'dk'], frog: [1, 6, 0.45, 0, 'dk'],
+  turtle: [7, 6, 0.4, 0, 'dk'], lizard: [7, 11, 0.4, 0, 'dk'], croc: [7, 8, 0.45, 0, 'dk'], hedgehog: [5, 8, 0.25, 0, 'dk'], squirrel: [5, 7, 0.25, 0, 'dk'],
+  deer: [1, 7, 0.8, 0, '#fff4e0'], horse: [5, 5, 0.25, 0, 'dk'], unicorn: [9, 8, 0.85, 0.8, '#ff8ed6'], dragon: [7, 11, 0.2, 0, 'dk'], phoenix: [11, 3, 0.65, 0.6, '#ffd23f'],
+  fish: [7, 10, 0.4, 0, 'lt'], octopus: [1, 7, 0.45, 0, 'lt'], crab: [1, 9, 0.35, 0, 'lt'], shark: [5, 4, 0.15, 0, 'dk'], whale: [1, 5, 0.35, 0, 'lt'],
+  seal: [1, 7, 0.4, 0, 'dk'], bat: [5, 8, 0.3, 0, 'dk'], bee: [4, 4.2, 0.9, 0, 'se'], ladybug: [5, 6, 0.12, 0, 'dk'], snail: [10, 3, 0.35, 0, 'dk'],
+  dino: [1, 6, 0.45, 0, 'dk'], griffin: [7, 11, 0.12, 0, 'dk'], slime: [9, 7, 0.7, 0.5, '#ffffff'], koala: [5, 8, 0.25, 0, 'dk'], rhino: [8, 4, 0.2, 0, 'dk'],
+  sloth: [5, 6, 0.35, 0, 'dk'], admin: [9, 8, 0.7, 0.8, '#ffd700'],
+};
+const _pc = new THREE.Color(), _bc = new THREE.Color(), _wh = new THREE.Color('#ffffff');
+function keySeed(s) { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return 0.05 + 0.9 * h / 9973; }
+// каждой фигуре — атрибуты: ptn (узор), pcl (цвет узора), pbl (глазик: моргать к высоте y)
+function petPattern(P, key, b, r, colorOf) {
+  const T = key === 'admin' ? TEX.admin : (SPECIES[key].tx || TEX[key] || [5, 6, 0.25, 0, 'dk']);
+  const B = BIOMES[b], egg = B.mix && B.egg[1] !== 'rainbow' ? new THREE.Color(B.egg[1]) : null;
+  const sd = keySeed(key), str = r >= 1 && r <= 3 ? T[2] * 0.7 : T[2];
+  for (const it of P.items) {
+    const n = it.g.attributes.position.count, ptn = new Float32Array(n * 4), pcl = new Float32Array(n * 3), pbl = new Float32Array(n * 2);
+    if (T[0] > 0 && it.role.replace(/^[gq]:/, '') === 'main') {
+      colorOf('main', it.n, _bc);
+      const c = T[4];
+      if (c === 'dk') _pc.copy(_bc).multiplyScalar(0.4);
+      else if (c === 'lt') _pc.copy(_bc).lerp(_wh, 0.6);
+      else if (c === 'se') colorOf('second', it.n, _pc);
+      else if (c === 'ac') colorOf('accent', it.n, _pc);
+      else _pc.set(c);
+      if (egg) _pc.lerp(egg, B.mix * 0.3);
+      for (let i = 0; i < n; i++) { ptn[i * 4] = T[0] + sd; ptn[i * 4 + 1] = T[1]; ptn[i * 4 + 2] = str; ptn[i * 4 + 3] = T[3]; pcl[i * 3] = _pc.r; pcl[i * 3 + 1] = _pc.g; pcl[i * 3 + 2] = _pc.b; }
+    }
+    if (it.bk !== undefined) for (let i = 0; i < n; i++) { pbl[i * 2] = 1; pbl[i * 2 + 1] = it.bk; }
+    it.g.setAttribute('ptn', new THREE.BufferAttribute(ptn, 4));
+    it.g.setAttribute('pcl', new THREE.BufferAttribute(pcl, 3));
+    it.g.setAttribute('pbl', new THREE.BufferAttribute(pbl, 2));
+  }
+}
+
 const geoCache = new Map();
 export function petGeometry(key, b, r) {
   const k = key + '|' + b + '|' + r;
   if (geoCache.has(k)) return geoCache.get(k);
-  const P = petParts(key, b);
-  const geo = P.build(petColorFn(key, b, r));
+  const P = petParts(key, b), S = SPECIES[key];
+  const colorOf = petColorFn(key, b, r);
+  petPattern(P, key, b, r, colorOf);
+  const geo = P.build(colorOf);
   geo.computeBoundingBox();
-  const bb = geo.boundingBox, h = bb.max.y - bb.min.y, d = Math.max(bb.max.z - bb.min.z, bb.max.x - bb.min.x);
-  const f = (SIZE[key] || 1) * 1.3 / Math.max(h, d * 0.8);
-  geo.translate(0, -bb.min.y, 0);
+  const bb = geo.boundingBox, h = bb.max.y - bb.min.y, d = Math.max(bb.max.z - bb.min.z, bb.max.x - bb.min.x), y0 = bb.min.y;
+  const f = (SIZE[key] || (S && S.sz) || 1) * 1.3 / Math.max(h, d * 0.8);
+  geo.translate(0, -y0, 0);
   geo.scale(f, f, f);
+  // высота, к которой «закрываются» глазки, — тоже в новых размерах
+  const bl = geo.attributes.pbl;
+  for (let i = 0; i < bl.count; i++) if (bl.getX(i) > 0.5) bl.setY(i, (bl.getY(i) - y0) * f);
   geo.computeBoundingBox(); geo.computeBoundingSphere();
-  const out = { geo, h: geo.boundingBox.max.y, hover: HOVER[key] ? 0.25 : 0 };
+  const out = { geo, h: geo.boundingBox.max.y, hover: HOVER[key] || (S && S.hover) ? 0.25 : 0 };
   geoCache.set(k, out);
   return out;
+}
+
+// ---------- шейдер питомцев: узор, дыхание, моргание ----------
+// одно общее время для всех питомцев (обновляется в updateAuras); программ шейдеров — всего пара штук
+export const PET_T = { value: 0 };
+const PET_VERT = `#include <begin_vertex>
+vPP = position; vPtn = ptn; vPcl = pcl;
+{
+  float ph = modelMatrix[3].x * 1.7 + modelMatrix[3].z * 2.3;
+  if (pbl.x > 0.5) {
+    float c = fract(uPT * 0.21 + ph * 0.13);
+    float bl = smoothstep(0.0, 0.025, c) * (1.0 - smoothstep(0.04, 0.07, c));
+    transformed.y = mix(transformed.y, pbl.y, bl * 0.9);
+  }
+  float br = sin(uPT * 2.3 + ph);
+  transformed.y *= 1.0 + 0.028 * br;
+  transformed.xz *= 1.0 - 0.014 * br;
+}`;
+const PET_VARY = 'uniform float uPT; varying vec3 vPP; varying vec4 vPtn; varying vec3 vPcl;\n';
+const PET_GLSL = `
+float pH(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float pN(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(pH(i), pH(i + vec3(1.0, 0.0, 0.0)), f.x), mix(pH(i + vec3(0.0, 1.0, 0.0)), pH(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+             mix(mix(pH(i + vec3(0.0, 0.0, 1.0)), pH(i + vec3(1.0, 0.0, 1.0)), f.x), mix(pH(i + vec3(0.0, 1.0, 1.0)), pH(i + vec3(1.0)), f.x), f.y), f.z);
+}
+float pDot(vec3 q, float sd, float r0, float r1, float keep) {
+  vec3 c = floor(q);
+  if (pH(c + sd) > keep) return 0.0;
+  vec3 o = 0.3 + 0.4 * vec3(pH(c + 1.7), pH(c + 4.3), pH(c + 8.9));
+  float r = mix(r0, r1, pH(c + 2.1));
+  return 1.0 - smoothstep(r - 0.035, r + 0.02, length(fract(q) - o));
+}
+float pPat(int t, vec3 p, float sc, float sd, inout vec3 pc) {
+  vec3 q = p * sc + sd * vec3(7.13, 3.71, 5.29);
+  if (t == 1) return pDot(q, sd, 0.12, 0.24, 0.8);
+  if (t == 2) return smoothstep(0.2, 0.55, sin(q.z * 3.1 + pN(q * 0.8) * 3.0));
+  if (t == 3) return 1.0 - smoothstep(0.0, 0.22, abs(sin(atan(p.x, p.z) * sc * 0.5)));
+  if (t == 4) return smoothstep(0.35, 0.65, sin(q.y * 3.1 + pN(q * 1.2) * 1.5));
+  if (t == 5) return smoothstep(0.3, 0.8, pN(q) * 0.5 + pN(q * 2.3) * 0.3 + pN(q * 5.3) * 0.2);
+  if (t == 6) return smoothstep(0.56, 0.64, pN(q) * 0.7 + pN(q * 2.2) * 0.3);
+  if (t == 7) { vec3 f = fract(q + vec3(0.0, 0.5 * floor(q.x), 0.0)) - 0.5; return smoothstep(0.3, 0.48, length(f)); }
+  if (t == 8) { float n = pN(q) * 0.65 + pN(q * 2.1) * 0.35; return 1.0 - smoothstep(0.0, 0.04, abs(n - 0.5)); }
+  if (t == 9) return pDot(q, sd, 0.05, 0.11, 0.55) * (0.55 + 0.45 * sin(uPT * 3.0 + pH(floor(q)) * 6.28));
+  if (t == 10) return smoothstep(0.2, 0.7, sin(atan(p.x, p.z) * 2.0 + q.y * 1.6 + pN(q * 0.7) * 2.0));
+  if (t == 11) { vec3 w = q - vec3(0.0, uPT * 1.7, 0.0); float n = pN(w) * 0.6 + pN(w * 2.3) * 0.4; return smoothstep(0.45, 0.95, n * 0.8 + p.y * 0.35); }
+  if (t == 12) { float h = fract(q.y * 0.45 + pN(q * 0.5) * 0.35 + uPT * 0.04); pc = mix(clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0), vec3(1.0), 0.3); return 1.0; }
+  if (t == 13) return clamp(pDot(q, sd, 0.2, 0.3, 0.6) - 0.7 * pDot(q, sd, 0.12, 0.22, 0.6), 0.0, 1.0);
+  return 0.0;
+}
+`;
+const PET_FRAG = `#include <color_fragment>
+if (vPtn.x >= 1.0) {
+  vec3 pc = vPcl;
+  float pm = pPat(int(vPtn.x), vPP, vPtn.y, fract(vPtn.x) * 10.0, pc);
+  pm = vPtn.z < 0.0 ? (1.0 - pm) * -vPtn.z : pm * vPtn.z;
+  // смешиваем «на глаз» (как в sRGB), чтобы слабый узор на тёмной шкурке оставался слабым
+  diffuseColor.rgb = pow(mix(sqrt(diffuseColor.rgb), sqrt(pc * diffuse), pm), vec3(2.0));
+  totalEmissiveRadiance += pc * diffuse * pm * vPtn.w;
+}`;
+// дыхание и моргание (для светящихся и стеклянных частей тоже, чтобы ничего не отрывалось)
+function petVert(sh) {
+  sh.uniforms.uPT = PET_T;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 ptn; attribute vec3 pcl; attribute vec2 pbl;\n' + PET_VARY).replace('#include <begin_vertex>', PET_VERT);
+}
+// + узор на шкурке
+function petShader(sh) {
+  petVert(sh);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PET_VARY + PET_GLSL).replace('#include <color_fragment>', PET_FRAG);
 }
 
 const matCache = new Map();
@@ -617,6 +762,7 @@ export function petMaterials(b, r, admin = false, own = false) {
   if (admin) { base.metalness = 0.3; base.roughness = 0.25; base.emissive.set('#ff4dff'); base.emissiveIntensity = 0.14; adminMats.push(base); }
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.1, depthWrite: false });
+  base.onBeforeCompile = petShader; glow.onBeforeCompile = petVert; glass.onBeforeCompile = petVert;
   const mats = [base, glow, glass];
   mats.forEach(m => { m.userData.emis = m.emissiveIntensity || 0; });
   if (!own) matCache.set(k, mats);
@@ -704,6 +850,7 @@ export function addAura(g, a, second = false) {
 }
 function inScene(o) { while (o) { if (o.isScene) return true; o = o.parent; } return false; }
 export function updateAuras(dt, time) {
+  PET_T.value = time; // питомцы дышат, моргают, пламя шевелится
   for (const k in auraMats) {
     const M = auraMats[k];
     M.beam.opacity = 0.13 + Math.sin(time * 2.5 + +k) * 0.05;
@@ -1079,77 +1226,148 @@ export function setSign(sign, text, color = '#ffffff') {
 // ларёк: kind 'trail' — следы (розовый), 'sell' — продажа питомцев (зелёный)
 export function makeStall(kind = 'trail') {
   if (kind === 'fuse') return makeFuser();
-  const P = new Parts(), g = new THREE.Group();
-  const col = kind === 'sell' ? '#2ecc71' : '#ff4a7a', title = kind === 'sell' ? 'ПРОДАТЬ ПИТОМЦЕВ' : 'ЛАРЁК СЛЕДОВ';
-  P.box('#f2e2c4', [0, 1.0, 0], [4.2, 2.0, 3.0]);
-  P.box('#8b5a2b', [0, 0.95, 1.52], [3.6, 0.12, 0.5]);
-  P.box('#a8743f', [0, 0.45, 1.45], [3.6, 0.9, 0.3]);
-  for (const sx of [-1, 1]) P.cyl('#8b5a2b', [sx * 1.95, 1.35, 1.75], 0.07, 0.07, 2.7);
-  for (let k = 0; k < 8; k++) P.box(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.75, 1.25], [0.543, 0.08, 1.4], [0.35, 0, 0]);
-  for (let k = 0; k < 8; k++) P.cone(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.42, 1.98], 0.27, 0.3, [PI, 0, 0], 3);
-  P.box(col, [0, 2.15, -0.2], [4.3, 0.2, 3.1]);
-  P.box('#6b4020', [0, 0.65, 1.0], [0.9, 1.3, 0.05]);
-  if (kind === 'sell') {
-    // монетки и весы на прилавке
-    for (let k = 0; k < 5; k++) P.cyl('#ffcc33', [-1.4 + k * 0.12, 1.05 + k * 0.035, 1.55], 0.13, 0.13, 0.035, null, 14);
-    P.cyl('#ffcc33', [1.2, 1.06, 1.5], 0.16, 0.16, 0.04, null, 14); P.cyl('#ffcc33', [1.2, 1.1, 1.5], 0.16, 0.16, 0.04, null, 14);
-    P.cyl('#9aa3b5', [0.4, 1.3, 1.5], 0.03, 0.03, 0.6); P.box('#9aa3b5', [0.4, 1.6, 1.5], [0.9, 0.04, 0.04]);
-    for (const sx of [-1, 1]) P.cyl('#c8cfdc', [0.4 + sx * 0.42, 1.45, 1.5], 0.16, 0.12, 0.06, null, 12);
-    for (let k = 0; k < 5; k++) P.sph('g:#ffd23f', [-1.6 + k * 0.8, 1.6, 1.0], 0.09, null, 8);
-  } else {
-    for (let k = 0; k < 6; k++) P.sph('g:' + RB[k], [-1.6 + k * 0.64, 1.25, 1.62], 0.1, null, 8);
-    for (let k = 0; k < 5; k++) P.star('g:' + RB[(k + 2) % 7], [-1.4 + k * 0.7, 1.6, 1.0], 0.14);
+  const P = new Parts(), g = new THREE.Group(), sell = kind === 'sell';
+  const col = sell ? '#2ecc71' : '#ff4a7a', col2 = sell ? '#1e9c52' : '#d92f5e', title = sell ? 'ПРОДАТЬ ПИТОМЦЕВ' : 'ЛАРЁК СЛЕДОВ';
+  // помост из досок со ступеньками
+  P.box('#a8743f', [0, 0.12, 0.2], [4.8, 0.24, 3.8]);
+  P.box('#8b5a2b', [0, 0.06, 2.35], [3.0, 0.12, 0.6]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P.cyl('#6b4020', [sx * 2.3, 0.12, 0.2 + sz * 1.8], 0.14, 0.14, 0.26, null, 8);
+  // домик
+  P.box('#f6e7cb', [0, 1.2, -0.25], [4.2, 2.0, 2.5]);
+  P.box(col, [0, 0.42, -0.25], [4.24, 0.36, 2.54]);                   // цветная полоса снизу
+  P.box('#7a4a22', [0, 2.24, -0.25], [4.4, 0.12, 2.7]);
+  // прилавок
+  P.box('#8b5a2b', [0, 1.02, 1.32], [3.9, 0.14, 0.62]);
+  P.box('#b07a45', [0, 0.6, 1.25], [3.8, 0.84, 0.34]);
+  for (let k = 0; k < 5; k++) P.box(k % 2 ? col : '#ffffff', [-1.52 + k * 0.76, 0.62, 1.43], [0.7, 0.5, 0.03]);
+  // столбы с фонарями
+  for (const sx of [-1, 1]) {
+    P.cyl('#6b4020', [sx * 2.05, 1.5, 1.62], 0.09, 0.11, 3.0, null, 8);
+    P.box('#3a2a1a', [sx * 2.05, 3.08, 1.62], [0.34, 0.06, 0.34]);
+    P.box('q:#fff4c2', [sx * 2.05, 3.3, 1.62], [0.26, 0.36, 0.26]);
+    P.sph('g:#ffd86b', [sx * 2.05, 3.3, 1.62], 0.1, null, 8);
+    P.cone('#3a2a1a', [sx * 2.05, 3.58, 1.62], 0.24, 0.22, null, 4);
+    // цветы в горшках
+    P.cyl('#c0603a', [sx * 2.55, 0.42, 1.2], 0.26, 0.2, 0.36, null, 10);
+    P.sph('#3fa34d', [sx * 2.55, 0.75, 1.2], [0.32, 0.26, 0.32], null, 8);
+    for (let k = 0; k < 4; k++) P.sph(['#ff5a8a', '#ffd23f', '#ffffff', '#b07bff'][k], [sx * 2.55 + Math.cos(k * 1.6) * 0.22, 0.92, 1.2 + Math.sin(k * 1.6) * 0.22], 0.08, null, 6);
   }
-  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  // полосатый навес с фестонами
+  for (let k = 0; k < 8; k++) P.box(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.85, 1.0], [0.543, 0.08, 1.7], [0.32, 0, 0]);
+  for (let k = 0; k < 8; k++) P.sph(k % 2 ? '#ffffff' : col, [-1.9 + k * 0.543 + 0.27, 2.5, 1.86], [0.27, 0.2, 0.06], null, 10);
+  P.box(col2, [0, 2.3, -0.25], [4.45, 0.22, 2.75]);
+  // гирлянда лампочек по краю навеса
+  for (let k = 0; k <= 12; k++) { const t = k / 12, x = -2.0 + t * 4.0, y = 2.32 - Math.sin(t * PI * 3) ** 2 * 0.16; P.sph('g:' + RB[k % 7], [x, y, 1.97], 0.075, null, 8); }
+  // вывеска в рамке над навесом
+  P.box('#6b4020', [0, 3.55, 0.35], [3.9, 0.95, 0.12]);
+  P.box(col, [0, 3.55, 0.42], [3.7, 0.78, 0.04]);
+  for (const sx of [-1, 1]) P.star('g:#ffe14d', [sx * 1.7, 4.1, 0.43], 0.16);
+  // полки сзади
+  for (let r = 0; r < 2; r++) P.box('#8b5a2b', [0, 1.35 + r * 0.55, -1.32], [3.6, 0.06, 0.4]);
+  if (sell) {
+    // монеты, весы, сундук с золотом и доска с ценами
+    for (let k = 0; k < 5; k++) for (let h = 0; h < 3 + (k % 3); h++) P.cyl('#ffcc33', [-1.5 + k * 0.14, 1.12 + h * 0.04, 1.4], 0.12, 0.12, 0.035, null, 14);
+    P.cyl('#9aa3b5', [0.5, 1.4, 1.38], 0.03, 0.03, 0.62); P.box('#9aa3b5', [0.5, 1.7, 1.38], [0.9, 0.04, 0.04]);
+    for (const sx of [-1, 1]) P.cyl('#c8cfdc', [0.5 + sx * 0.42, 1.52, 1.38], 0.16, 0.12, 0.06, null, 12);
+    P.box('#8b4a1b', [1.45, 1.22, 1.35], [0.62, 0.34, 0.42]); P.box('#ffcc33', [1.45, 1.4, 1.35], [0.66, 0.04, 0.46]);
+    for (let k = 0; k < 6; k++) P.sph('g:#ffd23f', [1.25 + (k % 3) * 0.2, 1.44 + Math.floor(k / 3) * 0.06, 1.3 + (k % 2) * 0.1], 0.07, null, 8);
+    for (let k = 0; k < 6; k++) P.cyl('#ffcc33', [-1.4 + k * 0.56, 1.42 + (k % 2) * 0.55, -1.3], 0.1, 0.1, 0.18, null, 10);
+    P.box('#2d3b2d', [0, 1.9, -1.48], [1.6, 0.8, 0.05]);
+  } else {
+    // банки со светящимися следами
+    for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) { const x = -1.45 + k * 0.58, y = 1.56 + r * 0.55; P.cyl('q:#e8f6ff', [x, y, -1.3], 0.15, 0.15, 0.36, null, 10); P.sph('g:' + RB[(k + r * 3) % 7], [x, y - 0.03, -1.3], [0.11, 0.14, 0.11], null, 8); P.cyl('#8b5a2b', [x, y + 0.21, -1.3], 0.16, 0.16, 0.06, null, 10); }
+    for (let k = 0; k < 6; k++) P.sph('g:' + RB[k], [-1.6 + k * 0.64, 1.2, 1.42], 0.1, null, 8);
+    P.tor('g:#ff7bff', [0.9, 1.25, 1.4], 0.16, 0.04, [PI / 2, 0, 0], PI * 2, 18);
+  }
+  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.1 })]);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
-  const sign = textSprite(title, '#fff36b', 2.2, kind === 'sell' ? 'rgba(30,156,82,0.92)' : 'rgba(255,74,122,0.92)');
-  sign.position.set(0, 3.55, 1.2); g.add(sign);
+  const sign = textSprite(title, '#fff36b', 2.2, sell ? 'rgba(30,156,82,0.95)' : 'rgba(255,74,122,0.95)');
+  sign.position.set(0, 3.58, 0.6); g.add(sign);
+  // над крышей крутится значок: золотая монета или радужное кольцо следа
+  const I = new Parts();
+  if (sell) { I.cyl('#ffcc33', [0, 0, 0], 0.55, 0.55, 0.12, [PI / 2, 0, 0], 28); I.cyl('#ffe680', [0, 0, 0.07], 0.42, 0.42, 0.02, [PI / 2, 0, 0], 28); I.cyl('#ffe680', [0, 0, -0.07], 0.42, 0.42, 0.02, [PI / 2, 0, 0], 28); I.star('#e0a800', [0, 0, 0.09], 0.24); I.star('#e0a800', [0, 0, -0.09], 0.24, [0, PI, 0]); }
+  else for (let k = 0; k < 7; k++) I.tor(RB[k], [0, 0, 0], 0.62 - k * 0.07, 0.035, null, PI, 24);
+  const icon = new THREE.Mesh(I.build((r, n, o) => o.set(r)), sell ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.7, emissive: '#5a3a00', emissiveIntensity: 0.4 }) : new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  icon.position.set(0, 4.75, 0.35); g.add(icon);
+  g.userData.anim = [{ o: icon, spin: 1.4, bob: 0.12, y: 4.75 }];
+  animSet.add(g);
   return g;
 }
 
 // ---------- автомат слияния питомцев ----------
-const fuserSet = new Set();
+const fuserSet = new Set(), animSet = new Set();
 export function makeFuser() {
   const P = new Parts(), g = new THREE.Group();
-  P.box('#4a2f8a', [0, 0.18, 0], [4.3, 0.36, 3.2]);                    // подставка
-  P.box('#7b52d6', [0, 1.25, -0.35], [3.7, 1.8, 2.1]);                  // корпус
-  P.box('#5e3bb8', [0, 2.2, -0.35], [3.9, 0.16, 2.3]);                  // крышка
-  P.box('#2a1b55', [0, 1.45, 0.72], [2.9, 0.95, 0.06]);                 // табло
-  for (let k = 0; k < 5; k++) P.cyl('g:' + RB[k + 1], [-1.1 + k * 0.55, 1.45, 0.77], 0.17, 0.17, 0.05, [PI / 2, 0, 0], 16); // 5 лампочек — до 5 питомцев
-  P.box('#ffcc33', [0, 0.62, 1.0], [1.6, 0.22, 0.7]);                   // лоток, куда выпадает питомец
-  P.box('#3b2470', [0, 0.72, 0.82], [1.3, 0.08, 0.3]);
+  // платформа со светящейся полосой и ступеньки
+  P.box('#3b2470', [0, 0.16, 0], [4.8, 0.32, 3.8]);
+  P.box('g:#ff7bff', [0, 0.33, 0], [4.84, 0.04, 3.84]);
+  P.box('#4a2f8a', [0, 0.08, 2.25], [2.4, 0.16, 0.7]);
+  // корпус
+  P.box('#7b52d6', [0, 1.28, -0.35], [3.7, 1.86, 2.2]);
+  P.box('#9b74f0', [0, 0.52, -0.35], [3.8, 0.34, 2.3]);
+  P.box('#5e3bb8', [0, 2.26, -0.35], [3.95, 0.16, 2.4]);
+  for (const sx of [-1, 1]) { P.box('#5e3bb8', [sx * 1.88, 1.3, 0.78], [0.14, 1.9, 0.14]); P.box('g:#7dffc6', [sx * 1.88, 1.3, 0.86], [0.05, 1.7, 0.03]); }
+  // табло с пятью лампочками — до пяти питомцев
+  P.box('#1c1240', [0, 1.5, 0.76], [2.9, 0.95, 0.06]);
+  for (let k = 0; k < 5; k++) { P.cyl('#3a2a6a', [-1.1 + k * 0.55, 1.62, 0.8], 0.2, 0.2, 0.04, [PI / 2, 0, 0], 16); P.cyl('g:' + RB[k + 1], [-1.1 + k * 0.55, 1.62, 0.83], 0.15, 0.15, 0.04, [PI / 2, 0, 0], 16); }
+  for (let k = 0; k < 9; k++) P.box('g:' + (k % 2 ? '#ff7bff' : '#7dffc6'), [-1.2 + k * 0.3, 1.2, 0.8], [0.18, 0.05, 0.02]);
+  // лоток, куда выпадает питомец
+  P.box('#ffcc33', [0, 0.66, 1.05], [1.7, 0.24, 0.75]);
+  P.box('#3b2470', [0, 0.76, 0.87], [1.4, 0.08, 0.34]);
+  P.box('g:#ffe14d', [0, 0.79, 1.42], [1.5, 0.04, 0.04]);
+  // боковые колбы со светящейся жидкостью
   for (const sx of [-1, 1]) {
-    P.cyl('#c8cfdc', [sx * 1.55, 2.6, -0.35], 0.32, 0.42, 0.5, null, 14);  // воронки по бокам
-    P.cone('#c8cfdc', [sx * 1.55, 3.05, -0.35], 0.55, 0.45, [PI, 0, 0], 14);
-    P.seg('#9aa3b5', [sx * 1.4, 2.5, -0.35], [sx * 0.75, 2.75, -0.35], 0.12);   // трубки к колбе
-    P.sph('g:#7dffc6', [sx * 1.95, 0.5, 1.45], 0.12, null, 8);
+    P.cyl('#c8cfdc', [sx * 2.2, 0.45, -0.35], 0.42, 0.48, 0.3, null, 16);
+    P.cyl('g:' + (sx < 0 ? '#7dffc6' : '#ff7bff'), [sx * 2.2, 1.3, -0.35], 0.3, 0.3, 1.4, null, 16);
+    P.cyl('#c8cfdc', [sx * 2.2, 2.06, -0.35], 0.42, 0.36, 0.18, null, 16);
+    P.seg('#9aa3b5', [sx * 2.2, 2.1, -0.35], [sx * 1.2, 2.7, -0.35], 0.09);
+    P.seg('#9aa3b5', [sx * 1.2, 2.7, -0.35], [sx * 0.8, 2.72, -0.35], 0.09);
+    P.sph('g:#ffe14d', [sx * 2.2, 2.25, -0.35], 0.09, null, 8);
+    // воронки сверху — куда кладут питомцев
+    P.cyl('#c8cfdc', [sx * 1.4, 2.55, 0.4], 0.2, 0.26, 0.4, null, 14);
+    P.cone('#dfe4ee', [sx * 1.4, 2.95, 0.4], 0.46, 0.42, [PI, 0, 0], 14);
+    // антенны с огоньками
+    P.cyl('#9aa3b5', [sx * 1.7, 2.9, -1.2], 0.03, 0.03, 1.1, null, 6);
+    P.sph('g:' + (sx < 0 ? '#ff4a7a' : '#2b8cff'), [sx * 1.7, 3.5, -1.2], 0.12, null, 10);
   }
-  P.cyl('#c8cfdc', [0, 2.38, -0.35], 0.95, 1.05, 0.22, null, 24);       // основание колбы
-  P.tor('g:#ff7bff', [0, 2.5, -0.35], 0.98, 0.05, [PI / 2, 0, 0], PI * 2, 32);
-  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  P.cyl('#c8cfdc', [0, 2.38, -0.35], 1.0, 1.1, 0.24, null, 28);         // основание колбы
+  P.tor('g:#ff7bff', [0, 2.5, -0.35], 1.02, 0.05, [PI / 2, 0, 0], PI * 2, 36);
+  for (let k = 0; k < 12; k++) { const t = k / 12 * PI * 2; P.sph('g:' + RB[k % 7], [Math.cos(t) * 1.06, 2.34, -0.35 + Math.sin(t) * 1.06], 0.06, null, 6); }
+  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   // стеклянная колба
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.95, 28, 18, 0, PI * 2, 0, PI * 0.62), new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.1, depthWrite: false }));
+  const glass = new THREE.Mesh(new THREE.SphereGeometry(0.98, 32, 20, 0, PI * 2, 0, PI * 0.62), new THREE.MeshStandardMaterial({ color: '#d8f2ff', transparent: true, opacity: 0.3, roughness: 0.03, metalness: 0.2, depthWrite: false }));
   glass.position.set(0, 2.45, -0.35); g.add(glass);
   // внутри крутится вихрь из звёздочек
   const S2 = new Parts();
-  for (let k = 0; k < 7; k++) { const t = k / 7 * PI * 2; S2.star(RB[k], [Math.cos(t) * 0.5, 0.15 + (k % 3) * 0.18, Math.sin(t) * 0.5], 0.13, [0, -t, 0]); }
-  S2.sph('#ffffff', [0, 0.35, 0], 0.18, null, 10);
+  for (let k = 0; k < 9; k++) { const t = k / 9 * PI * 2; S2.star(RB[k % 7], [Math.cos(t) * 0.52, 0.12 + (k % 3) * 0.18, Math.sin(t) * 0.52], 0.13, [0, -t, 0]); }
+  S2.sph('#ffffff', [0, 0.35, 0], 0.2, null, 12);
   const swirl = new THREE.Mesh(S2.build((r, n, o) => o.set(r)), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   swirl.position.set(0, 2.45, -0.35); g.add(swirl);
-  const sign = textSprite('АВТОМАТ СЛИЯНИЯ', '#fff36b', 2.2, 'rgba(123,82,214,0.92)');
-  sign.position.set(0, 4.15, 0.4); g.add(sign);
-  g.userData = { swirl, t: 0 };
+  // два кольца крутятся вокруг колбы
+  const ringM = new THREE.MeshBasicMaterial({ color: '#ffe14d', toneMapped: false });
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.035, 8, 48), ringM); r1.position.set(0, 2.75, -0.35); r1.rotation.x = 1.2; g.add(r1);
+  const r2 = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.03, 8, 48), new THREE.MeshBasicMaterial({ color: '#7dffc6', toneMapped: false })); r2.position.set(0, 2.75, -0.35); r2.rotation.x = 2.0; g.add(r2);
+  // луч энергии вверх
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.42, 4.5, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ff9bff', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  beam.position.set(0, 5.1, -0.35); beam.userData.noEdge = true; g.add(beam);
+  const sign = textSprite('АВТОМАТ СЛИЯНИЯ', '#fff36b', 2.2, 'rgba(123,82,214,0.95)');
+  sign.position.set(0, 4.25, 0.5); g.add(sign);
+  g.userData = { swirl, r1, r2, beam, t: 0 };
   fuserSet.add(g);
   return g;
 }
-// крутить вихрь; boost — когда только что объединили (быстрее)
+// крутить вихрь и кольца; boost — когда только что объединили (быстрее и ярче)
 export function updateFusers(dt) {
   for (const g of fuserSet) {
     const u = g.userData; u.t += dt; u.boost = Math.max(0, (u.boost || 0) - dt);
     u.swirl.rotation.y += dt * (1.2 + u.boost * 8);
     u.swirl.scale.setScalar(1 + Math.sin(u.t * 3) * 0.06 + u.boost * 0.25);
+    u.r1.rotation.z += dt * (0.9 + u.boost * 4); u.r2.rotation.z -= dt * (0.7 + u.boost * 4);
+    u.beam.material.opacity = 0.16 + Math.sin(u.t * 4) * 0.06 + u.boost * 0.2;
+    u.beam.scale.set(1 + u.boost * 0.6, 1, 1 + u.boost * 0.6);
   }
+  for (const g of animSet) for (const a of g.userData.anim) { a.o.rotation.y += dt * a.spin; a.o.position.y = a.y + Math.sin(performance.now() / 600) * a.bob; }
 }
 
 // ---------- таблица рекордов посередине карты ----------
