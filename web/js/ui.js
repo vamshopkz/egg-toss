@@ -1,8 +1,8 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.1.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.1.0';
-import { trailPreview } from './trails.js?v=1.1.0';
-import { SFX } from './sfx.js?v=1.1.0';
+import * as D from './data.js?v=1.2.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.2.0';
+import { trailPreview } from './trails.js?v=1.2.0';
+import { SFX } from './sfx.js?v=1.2.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -50,6 +50,9 @@ export class UI {
     const bSrv = el('button', 'btn blue rbtn', IC.right); bSrv.title = 'Серверы'; bSrv.onclick = () => { SFX.click(); this.openServers(); };
     this.tr.append(bSrv, bPets, bSet);
     G.net.onServers = () => { const f = document.querySelector('.addsrv .set-row'); if (this.srvList && (!f || f.style.display === 'none')) this.srvList(); };
+    // прыжок — справа, над прокачкой
+    this.jumpBtn = el('button', 'btn blue jumpbtn', '<svg class="ic" viewBox="0 0 32 32"><path d="M6 18l10-10 10 10" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 26l7-7 7 7" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/></svg><span>Прыжок</span>');
+    this.jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); G.jump(); });
     // прокачка — справа внизу, стрелочка вверх
     this.upg = el('button', 'btn upg', IC.up + '<span class="dot">!</span>'); this.upg.title = 'Прокачка';
     this.upg.onclick = () => { SFX.click(); this.openUpgrades(); };
@@ -89,7 +92,7 @@ export class UI {
     this.tbtn.onclick = () => { if (this.tfn) this.tfn(); };
     this.askEl = el('div', 'ask');
     app.append(this.tbtn, this.askEl);
-    app.append(this.tl, this.top, this.tr, this.upg, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
+    app.append(this.tl, this.top, this.tr, this.upg, this.jumpBtn, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
     this.lastRefresh = 0;
   }
   isOpen() { return !!this.sheet || !!this.resEl; }
@@ -107,6 +110,7 @@ export class UI {
     this.upg.classList.toggle('can', can);
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
     this.bar.style.display = busy || G.afk ? 'none' : '';
+    this.jumpBtn.style.display = busy || G.afk ? 'none' : '';
     if (busy || G.afk) this.slotMenu.classList.remove('on');
     this.thr.style.display = busy ? 'none' : '';
     // клетки инвентаря
@@ -535,12 +539,12 @@ export class UI {
   openRecords(kind = 'best') {
     const G = this.G, S = G.S;
     const tabs = el('div', 'tabs');
-    const tb = el('button', 'tab', 'Бросок'), tc = el('button', 'tab', 'Деньги'), tp = el('button', 'tab', 'Коллекция');
+    const tb = el('button', 'tab', 'Бросок'), tc = el('button', 'tab', 'Деньги'), tp = el('button', 'tab', 'Сила');
     tabs.append(tb, tc, tp);
     const b = this.open('Таблица рекордов', 'purple', null, tabs);
     const draw = () => {
       if (!b.isConnected) { this.recordsChanged = null; return; }
-      [tb, tc, tp].forEach((t, k) => t.classList.toggle('on', ['best', 'coins', 'pets'][k] === kind));
+      [tb, tc, tp].forEach((t, k) => t.classList.toggle('on', ['best', 'coins', 'str'][k] === kind));
       const rows = G.rankRows(kind);
       b.innerHTML = '';
       const me = rows.findIndex(r => r.id === S.id);
@@ -556,7 +560,7 @@ export class UI {
     };
     tb.onclick = () => { kind = 'best'; SFX.click(); draw(); };
     tc.onclick = () => { kind = 'coins'; SFX.click(); draw(); };
-    tp.onclick = () => { kind = 'pets'; SFX.click(); draw(); };
+    tp.onclick = () => { kind = 'str'; SFX.click(); draw(); };
     let t0 = 0;
     this.recordsChanged = () => { const n = performance.now(); if (n - t0 > 1500) { t0 = n; draw(); } };
     draw();

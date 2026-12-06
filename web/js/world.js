@@ -1,12 +1,13 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.1.0';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.1.0';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.2.0';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.2.0';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
 // посередине карты — таблица рекордов, по бокам — два ларька
-export const STALLS = [{ key: 'trail', x: -15, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 15, z: -1.5, w: 4.4, d: 3.4 }];
-export const BOARD = { x: 0, z: -1, w: 8.2, d: 0.8 };
+export const STALLS = [{ key: 'trail', x: -20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 20, z: -1.5, w: 4.4, d: 3.4 }];
+// три таблицы рекордов: бросок, деньги, сила
+export const BOARDS = [{ kind: 'best', x: -8.6, z: -1, w: 8.2, d: 0.8 }, { kind: 'coins', x: 0, z: -1, w: 8.2, d: 0.8 }, { kind: 'str', x: 8.6, z: -1, w: 8.2, d: 0.8 }];
 // где стоят участки: загон слева, дорожка справа, табличка у дорожки к центру
 export const PLOT_POS = Array.from({ length: PLOTS }, (_, k) => {
   const x = [-38, 0, 38][k % 3], z = k < 3 ? -22 : 22, side = k < 3 ? 1 : -1; // side: куда смотрит участок (к центру)
@@ -129,7 +130,8 @@ export function createWorld(renderer) {
   // ларёк
   W.stalls = {};
   for (const st of STALLS) { const g = makeStall(st.key); g.position.set(st.x, 0, st.z); scene.add(g); W.stalls[st.key] = g; }
-  W.board = makeBoard(); W.board.position.set(BOARD.x, 0, BOARD.z); scene.add(W.board);
+  W.boards = {};
+  for (const bd of BOARDS) { const g = makeBoard(bd.kind); g.position.set(bd.x, 0, bd.z); scene.add(g); W.boards[bd.kind] = g; }
 
   // участки
   for (let k = 0; k < PLOTS; k++) {
@@ -165,7 +167,7 @@ export function setPlot(W, k, { pen, tm, name, color }) {
     if (P.fence) { P.g.remove(P.fence); P.fence.geometry.dispose(); }
     if (P.floor) { P.g.remove(P.floor); P.floor.geometry.dispose(); }
     P.half = penHalf(pen);
-    P.fence = buildFence(pen, P.half); P.fence.position.set(q.pen.x, 0, q.pen.z); P.g.add(P.fence);
+    P.fence = buildFence(pen, P.half, q.side); P.fence.position.set(q.pen.x, 0, q.pen.z); P.g.add(P.fence);
     P.floor = penFloor(pen, P.half); P.floor.position.set(q.pen.x, 0.03, q.pen.z); P.g.add(P.floor);
     P.pen = pen;
   }

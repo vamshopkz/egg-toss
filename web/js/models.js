@@ -1,7 +1,7 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.1.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY } from './data.js?v=1.2.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -764,13 +764,26 @@ export function splitEgg(egg) {
 }
 
 // ---------- забор загона ----------
-export function buildFence(L, half) {
+export const GATE_W = 2.4; // ширина входа в загон
+// gate: +1 — вход на стороне +z, -1 — на стороне -z, 0 — без входа
+export function buildFence(L, half, gate = 0) {
   const F = FENCES[L], P = new Parts(), h = F.h;
   const c1 = F.c1, rail = (k) => F.c2 === 'rainbow' ? RB[k % RB.length] : F.c2, glowR = F.glowRail ? 'g:' : '';
   const step = F.dense ? 0.5 : 1.25;
-  const sides = [[[-half, -half], [half, -half]], [[half, -half], [half, half]], [[half, half], [-half, half]], [[-half, half], [-half, -half]]];
+  const g2 = GATE_W / 2;
+  let sides = [[[-half, -half], [half, -half]], [[half, -half], [half, half]], [[half, half], [-half, half]], [[-half, half], [-half, -half]]];
+  const ends = [];
+  if (gate) {
+    const k = gate > 0 ? 2 : 0, [[ax, az], [bx, bz]] = sides[k], sx = Math.sign(bx - ax);
+    sides = sides.filter((_, i) => i !== k);
+    sides.push([[ax, az], [-sx * g2, az]], [[sx * g2, bz], [bx, bz]]);
+    ends.push([-sx * g2, az], [sx * g2, bz]);
+    // столбы входа повыше и перекладина-арка
+    for (const [x, z] of ends) { P.cyl(c1, [x, (h + 0.7) / 2, z], 0.1, 0.12, h + 0.7, null, 8); P.sph((F.glowTop ? 'g:' : '') + (F.c3 || F.c2 === 'rainbow' ? (F.c3 || '#ffd23f') : F.c2), [x, h + 0.78, z], 0.15, null, 8); }
+    P.box(F.c2 === 'rainbow' ? '#ffd23f' : F.c2, [0, h + 0.6, az], [GATE_W + 0.2, 0.16, 0.16]);
+  }
   for (const [[ax, az], [bx, bz]] of sides) {
-    const len = Math.hypot(bx - ax, bz - az), n = Math.max(2, Math.round(len / step)), ang = Math.atan2(bx - ax, bz - az);
+    const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / step)), ang = Math.atan2(bx - ax, bz - az);
     for (let i = 0; i < n; i++) {
       const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       post(P, F, x, z, h, ang);
@@ -1006,7 +1019,8 @@ export function makeStall(kind = 'trail') {
 }
 
 // ---------- таблица рекордов посередине карты ----------
-export function makeBoard() {
+const BOARD_TXT = { best: ['РЕКОРДЫ: БРОСОК', 'самый высокий бросок яйца'], coins: ['РЕКОРДЫ: ДЕНЬГИ', 'у кого больше всего монет'], str: ['РЕКОРДЫ: СИЛА', 'кто сильнее всех'] };
+export function makeBoard(kind = 'best') {
   const g = new THREE.Group(), P = new Parts();
   const W = 7.2, H = 4.6, y0 = 1.6;
   for (const sx of [-1, 1]) { P.cyl('#8b5a2b', [sx * (W / 2 + 0.1), (y0 + H) / 2, 0], 0.16, 0.2, y0 + H + 0.2, null, 10); P.sph('#ffcc33', [sx * (W / 2 + 0.1), y0 + H + 0.25, 0], 0.26, null, 10); }
@@ -1020,7 +1034,7 @@ export function makeBoard() {
   const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
   const front = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); front.position.set(0, y0 + H / 2, 0.115); g.add(front);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat); back.rotation.y = PI; back.position.set(0, y0 + H / 2, -0.115); g.add(back);
-  g.userData = { cv, tex, W };
+  g.userData = { cv, tex, W, kind };
   drawBoard(g, [], null);
   return g;
 }
@@ -1031,12 +1045,13 @@ export function drawBoard(board, rows, myRow) {
   x.fillStyle = gr; x.fillRect(0, 0, Wc, Hc);
   x.textBaseline = 'middle';
   x.fillStyle = '#fff36b'; x.font = '900 64px Nunito, Arial, sans-serif'; x.textAlign = 'center';
-  x.fillText('ТАБЛИЦА РЕКОРДОВ', Wc / 2, 52);
+  const T = BOARD_TXT[board.userData.kind] || BOARD_TXT.best;
+  x.fillText(T[0], Wc / 2, 52);
   x.fillStyle = 'rgba(255,255,255,0.75)'; x.font = '800 30px Nunito, Arial, sans-serif';
-  x.fillText('лучший бросок яйца · нажми, чтобы увидеть всех', Wc / 2, 102);
+  x.fillText(T[1] + ' · нажми, чтобы увидеть всех', Wc / 2, 102);
   const medal = ['#ffcc33', '#d8dde6', '#e0915a'];
   const n = Math.min(10, rows.length);
-  if (!n) { x.fillStyle = '#ffffff'; x.font = '800 40px Nunito, Arial, sans-serif'; x.fillText('Пока пусто — брось яйцо первым!', Wc / 2, Hc / 2); }
+  if (!n) { x.fillStyle = '#ffffff'; x.font = '800 40px Nunito, Arial, sans-serif'; x.fillText('Пока пусто — стань первым!', Wc / 2, Hc / 2); }
   for (let k = 0; k < n; k++) {
     const r = rows[k], y = 150 + k * 47, mine = myRow && r.id === myRow;
     if (mine) { x.fillStyle = 'rgba(46,204,113,0.35)'; x.fillRect(30, y - 22, Wc - 60, 44); }

@@ -120,7 +120,7 @@ export class Net {
   // ---------- таблица рекордов ----------
   // у каждого игрока своя запись (retained), поэтому видно всех, кто когда-либо играл
   publishRec(r) {
-    const o = { id: this.id, n: String(r.n || 'Игрок').slice(0, 16), best: Math.round(r.best || 0), coins: Math.floor(r.coins || 0), pets: r.pets | 0, found: r.found | 0, ts: Date.now() };
+    const o = { id: this.id, n: String(r.n || 'Игрок').slice(0, 16), best: Math.round(r.best || 0), coins: Math.floor(r.coins || 0), str: Math.floor(r.str || 0), pets: r.pets | 0, found: r.found | 0, ts: Date.now() };
     this.recs[this.id] = o;
     this.links.forEach(l => l.pub(ROOT + 'rec/' + this.id, JSON.stringify(o), true));
     this.onRecs();
@@ -131,7 +131,7 @@ export class Net {
     let o; try { o = JSON.parse(text); } catch (e) { return; }
     if (!o || o.id !== id || !cleanName(o.n)) return;
     const old = this.recs[id]; if (old && old.ts > o.ts) return;
-    this.recs[id] = { id, n: String(o.n).slice(0, 16), best: Math.max(0, +o.best || 0), coins: Math.max(0, +o.coins || 0), pets: Math.max(0, o.pets | 0), found: Math.max(0, o.found | 0), ts: +o.ts || 0 };
+    this.recs[id] = { id, n: String(o.n).slice(0, 16), best: Math.max(0, +o.best || 0), coins: Math.max(0, +o.coins || 0), str: Math.max(0, +o.str || 0), pets: Math.max(0, o.pets | 0), found: Math.max(0, o.found | 0), ts: +o.ts || 0 };
     this.onRecs();
   }
   // ---------- подарки по нику ----------

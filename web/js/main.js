@@ -1,12 +1,12 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.1.0';
-import * as M from './models.js?v=1.1.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARD } from './world.js?v=1.1.0';
-import { Particles, EggTrail } from './trails.js?v=1.1.0';
-import { Net, cleanName } from './net.js?v=1.1.0';
-import { UI } from './ui.js?v=1.1.0';
-import { SFX } from './sfx.js?v=1.1.0';
+import * as D from './data.js?v=1.2.0';
+import * as M from './models.js?v=1.2.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.2.0';
+import { Particles, EggTrail } from './trails.js?v=1.2.0';
+import { Net, cleanName } from './net.js?v=1.2.0';
+import { UI } from './ui.js?v=1.2.0';
+import { SFX } from './sfx.js?v=1.2.0';
 
 const Q = new URLSearchParams(location.search);
 const KEY = 'eggtoss.save.v1';
@@ -52,7 +52,13 @@ const trail = new EggTrail(scene);
 const otherTrail = new EggTrail(scene);
 
 // ---------- герой ----------
-const me = { obj: null, pos: new THREE.Vector3(), ry: 0, anim: 0, animT: 0, onTM: false, tmV: 0, tmCool: 0, plot: 1, walkTo: null, lastSent: 0 };
+const me = { obj: null, pos: new THREE.Vector3(), ry: 0, anim: 0, animT: 0, onTM: false, tmV: 0, tmCool: 0, plot: 1, walkTo: null, lastSent: 0, y: 0, vy: 0 };
+// прыжок
+function jump() {
+  if (me.y > 0.02 || (mode !== 'idle' && mode !== 'charge') || afk.on || ui.isOpen()) return;
+  if (me.onTM) leaveTM();
+  me.vy = 9.5; SFX.tone(420, 0.15, 'triangle', 0.12, 1.8);
+}
 function buildMe() {
   if (me.obj) scene.remove(me.obj);
   me.obj = M.makeCharacter(S.shirt); scene.add(me.obj);
@@ -433,12 +439,14 @@ function burst(pos, n, colors, sp = 4, sys = fxSpark) {
 
 // ---------- столкновения ----------
 function collide(p, r = 0.45) {
+  // загон — четыре стенки, в стенке к табличке есть вход (через него можно зайти к питомцам)
+  const box = (x, z, hx, hz) => { const dx = p.x - x, dz = p.z - z, ox = hx + r - Math.abs(dx), oz = hz + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } };
   for (const P of W.plots) {
-    const cx = P.q.pen.x, cz = P.q.pen.z, hx = P.half + 0.15;
-    const dx = p.x - cx, dz = p.z - cz, ox = hx + r - Math.abs(dx), oz = hx + r - Math.abs(dz);
-    if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; }
+    const cx = P.q.pen.x, cz = P.q.pen.z, h = P.half, t = 0.18, g2 = M.GATE_W / 2, gz = cz + P.q.side * h;
+    box(cx - h, cz, t, h + t); box(cx + h, cz, t, h + t); box(cx, cz - P.q.side * h, h + t, t);
+    box(cx - (h + g2) / 2, gz, (h - g2) / 2, t); box(cx + (h + g2) / 2, gz, (h - g2) / 2, t);
   }
-  for (const st of [...STALLS, { x: BOARD.x, z: BOARD.z + 0.2, w: BOARD.w, d: BOARD.d }]) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
+  for (const st of [...STALLS, ...BOARDS.map(bd => ({ x: bd.x, z: bd.z + 0.2, w: bd.w, d: bd.d }))]) { const dx = p.x - st.x, dz = p.z - (st.z - 0.2), ox = st.w / 2 + r - Math.abs(dx), oz = st.d / 2 + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
   const m = 2.3;
   p.x = Math.max(-ZONE.x + m, Math.min(ZONE.x - m, p.x)); p.z = Math.max(-ZONE.z + m, Math.min(ZONE.z - m, p.z));
 }
@@ -448,6 +456,7 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   keys[e.code] = true;
+  if ((e.code === 'KeyJ' || e.code === 'ShiftLeft') && !e.repeat) jump();
   if (e.code === 'Space' && !e.repeat) { if (mode === 'crack' || mode === 'reveal') hatchTap(); else if (mode === 'charge') releaseCharge(); else startCharge(); e.preventDefault(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -503,7 +512,7 @@ function onTap(x, y) {
   if (mode !== 'idle') return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
   for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
-  if (ray.intersectObject(W.board, true).length) { SFX.click(); ui.openRecords(); }
+  for (const bd of BOARDS) if (ray.intersectObject(W.boards[bd.kind], true).length) { SFX.click(); ui.openRecords(bd.kind); return; }
 }
 const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.x, 0, st.z + st.d / 2 + 1.4)]));
 // подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
@@ -621,7 +630,7 @@ net.on = m => {
     o.plot = newPlot; o.st = st; o.pets = pets;
     refreshPlots();
   } else if (m.t === 'P') {
-    o.tx = +m.x || 0; o.tz = +m.z || 0; o.ry = +m.r || 0; o.a = m.a | 0;
+    o.tx = +m.x || 0; o.tz = +m.z || 0; o.ty = Math.max(0, Math.min(5, +m.y || 0)); o.ry = +m.r || 0; o.a = m.a | 0;
   } else if (m.t === 'T' && o.obj) {
     otherThrow(o, +m.h || 1, m.tr);
   } else if (m.t === 'H' && o.st) {
@@ -737,6 +746,7 @@ function updateOthers(dt) {
     if (!o.obj) continue;
     const p = o.obj.position, dx = o.tx - p.x, dz = o.tz - p.z, d = Math.hypot(dx, dz);
     if (d > 20) p.set(o.tx, 0, o.tz); else { p.x += dx * Math.min(1, dt * 8); p.z += dz * Math.min(1, dt * 8); }
+    p.y += ((o.ty || 0) - p.y) * Math.min(1, dt * 12);
     let dr = o.ry - o.obj.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); o.obj.rotation.y += dr * Math.min(1, dt * 10);
     M.animateCharacter(o.obj, dt, d > 0.05 ? (o.a === 2 ? 2 : 1) : o.a === 2 ? 2 : o.a === 3 ? 3 : 0);
   }
@@ -756,7 +766,7 @@ function netTick() {
   if (plotTimer > 0) { plotTimer -= dt; if (plotTimer <= 0) pickPlot(); }
   netTimer -= dt; stTimer -= dt;
   const a = me.onTM ? 2 : me.anim;
-  if (netTimer <= 0) { netTimer = 0.15; const mv = Math.abs(me.pos.x - (me.lx || 0)) + Math.abs(me.pos.z - (me.lz || 0)); if (mv > 0.02 || a !== me.la || now - me.lastSent > 2000) { net.send({ t: 'P', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), r: +me.ry.toFixed(2), a }); me.lx = me.pos.x; me.lz = me.pos.z; me.la = a; me.lastSent = now; } }
+  if (netTimer <= 0) { netTimer = 0.15; const mv = Math.abs(me.pos.x - (me.lx || 0)) + Math.abs(me.pos.z - (me.lz || 0)) + Math.abs(me.y - (me.ly || 0)); if (mv > 0.02 || a !== me.la || now - me.lastSent > 2000) { me.ly = me.y; net.send({ t: 'P', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), y: +me.y.toFixed(2), r: +me.ry.toFixed(2), a }); me.lx = me.pos.x; me.lz = me.pos.z; me.la = a; me.lastSent = now; } }
   if (stTimer <= 0) { stTimer = 3; sendState(); }
 }
 setInterval(netTick, 150);
@@ -798,24 +808,24 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && af
 
 // ---------- таблица рекордов ----------
 const LOCAL = /^(127\.0\.0\.1|localhost)$/.test(location.hostname); // при проверке на компьютере не пишем в общую таблицу
-function myRec() { return { id: S.id, n: S.name, best: Math.round(S.best || 0), coins: Math.floor(S.coins), pets: S.pets.length + S.inv.length + S.bag.length, found: Object.keys(S.found).length }; }
+function myRec() { return { id: S.id, n: S.name, best: Math.round(S.best || 0), coins: Math.floor(S.coins), str: Math.floor(S.str), pets: S.pets.length + S.inv.length + S.bag.length, found: Object.keys(S.found).length }; }
 let recT = 0, recLast = null, boardDirty = true;
 setInterval(() => {
   if (DEMO || LOCAL || !net.online || !(S.best > 0 || S.pets.length)) return;
   const r = myRec(), now = performance.now();
-  const changed = !recLast || r.best > recLast.best || r.n !== recLast.n || r.found !== recLast.found || r.coins > recLast.coins * 1.5 + 100;
+  const changed = !recLast || r.best > recLast.best || r.n !== recLast.n || r.found !== recLast.found || r.coins > recLast.coins * 1.5 + 100 || r.str > recLast.str * 1.5 + 50;
   if ((changed && now - recT > 8000) || now - recT > 90000) { net.publishRec(r); recLast = r; recT = now; }
 }, 4000);
 // kind: 'best' — бросок, 'coins' — деньги, 'pets' — питомцы в коллекции
 function rankRows(kind = 'best') {
   const all = Object.values(net.recs).filter(r => r.id !== S.id);
   if (S.best > 0 || S.pets.length) all.push(myRec());
-  const val = r => kind === 'coins' ? r.coins : kind === 'pets' ? r.found : r.best;
-  const fmtv = r => kind === 'coins' ? D.fmt(r.coins) : kind === 'pets' ? r.found + ' видов' : D.fmtH(r.best);
+  const val = r => kind === 'coins' ? r.coins : kind === 'str' ? (r.str || 0) : r.best;
+  const fmtv = r => kind === 'coins' ? D.fmt(r.coins) : kind === 'str' ? D.fmt(r.str || 0) + ' силы' : D.fmtH(r.best);
   return all.filter(r => val(r) > 0).sort((a, c) => val(c) - val(a)).map(r => ({ id: r.id, n: r.n, v: fmtv(r), raw: val(r), pets: r.pets }));
 }
 net.onRecs = () => { boardDirty = true; ui.recordsChanged && ui.recordsChanged(); };
-setInterval(() => { if (boardDirty) { boardDirty = false; M.drawBoard(W.board, rankRows('best'), S.id); } }, 2000);
+setInterval(() => { if (boardDirty) { boardDirty = false; for (const bd of BOARDS) M.drawBoard(W.boards[bd.kind], rankRows(bd.kind), S.id); } }, 2000);
 let lastBest = 0; setInterval(() => { if ((S.best || 0) > lastBest) { lastBest = S.best || 0; boardDirty = true; } }, 1000);
 
 // ---------- подарки по нику ----------
@@ -844,7 +854,7 @@ const G = {
   reset() { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, get afk() { return afk.on; },
+  startCharge, releaseCharge, hatchTap, goToStall, goLandscape, setAfk, rankRows, jump, get afk() { return afk.on; },
 };
 const ui = new UI(G);
 window.G = G; G.ui = ui;
@@ -891,7 +901,8 @@ function step(dt) {
     } else if (me.animT <= 0) me.anim = 0;
   }
   me.animT -= dt; if (me.animT <= 0 && me.anim === 3) me.anim = 0;
-  me.obj.position.copy(me.pos); me.obj.rotation.y = me.ry;
+  if (me.y > 0 || me.vy) { me.vy -= 28 * dt; me.y += me.vy * dt; if (me.y <= 0) { me.y = 0; me.vy = 0; } }
+  me.obj.position.copy(me.pos); me.obj.position.y = me.y; me.obj.rotation.y = me.ry;
   me.label.visible = !hatch;
   M.animateCharacter(me.obj, dt, me.onTM ? 2 : (mode === 'charge' ? 3 : me.anim), me.onTM ? Math.max(0.4, me.tmV / 30) : 1);
   if (mode === 'charge' && !charge.lock && (ui.isOpen() || afk.on)) { mode = 'idle'; ui.meter(false); }
