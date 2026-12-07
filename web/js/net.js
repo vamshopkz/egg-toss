@@ -55,13 +55,14 @@ export class Net {
     this.recs = {}; // рекорды всех, кто когда-либо играл: id → {id, n, best, coins, pets, found, ts}
     this.onRecs = () => { };
     this.onGift = () => { };
+    this.onTake = () => { };
     this.on = () => { }; // (msg) — сообщения с текущего сервера
     this.onReady = () => { };
   }
   start() {
     if (this.links.length || !('WebSocket' in window)) return;
     this.links = BROKERS.map(u => new Link(u, this));
-    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'gift/+'); });
+    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'gift/+'); l.sub(ROOT + 'take/+'); });
   }
   get online() { return this.links.some(l => l.ok); }
   onLink() { this.onReady(); }
@@ -85,6 +86,7 @@ export class Net {
     if (topic.startsWith(ROOT + 'srv/')) { this.gotServer(topic.slice(ROOT.length + 4), text); return; }
     if (topic.startsWith(ROOT + 'rec/')) { this.gotRec(topic.slice(ROOT.length + 4), text); return; }
     if (topic.startsWith(ROOT + 'gift/')) { this.gotGift(topic.slice(ROOT.length + 5), text); return; }
+    if (topic.startsWith(ROOT + 'take/')) { this.gotTake(topic.slice(ROOT.length + 5), text); return; }
     let m; try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m.id !== 'string' || m.id === this.id || m.id.length > 20) return;
     if (topic === ROOT + 'hb') { this.hb[m.id] = { s: m.s, n: cleanName(m.n) ? String(m.n).slice(0, 16) : 'Игрок', at: performance.now() }; return; }
@@ -149,6 +151,15 @@ export class Net {
     let o; try { o = JSON.parse(text); } catch (e) { return; }
     if (!o || o.gid !== gid || typeof o.to !== 'string' || !Array.isArray(o.pets)) return;
     this.onGift(o);
+  }
+  // ---------- забрать у игрока (сейчас только Админ Пэта) ----------
+  // как подарок: лежит на сервере, пока игрок с этим ником (и этим id, если указан) не зайдёт в игру
+  clearTake(tid) { this.links.forEach(l => l.pub(ROOT + 'take/' + tid, '', true)); }
+  gotTake(tid, text) {
+    if (!/^t[a-z0-9]{4,16}$/.test(tid) || !text) return;
+    let o; try { o = JSON.parse(text); } catch (e) { return; }
+    if (!o || o.tid !== tid || typeof o.to !== 'string' || o.what !== 'admin') return;
+    this.onTake(o);
   }
   // кто сейчас на каком сервере (видно за последние 15 секунд)
   counts() {

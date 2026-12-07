@@ -386,12 +386,19 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 /* подарки */
-.hud-gifts { top: calc(80px + var(--safe-t)); right: calc(10px + var(--safe-r)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
-.gbtn { position: relative; }
-.gbtn .dot, .hud-tr .btn .dot { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; border-radius: 12px; background: #ff3b3b; border: 3px solid #fff; font-size: 13px; display: none; align-items: center; justify-content: center; }
-.gbtn.can .dot { display: flex; animation: pop 1s infinite; }
-.gbtn .tm { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); font-size: 11px; background: rgba(20,24,60,.7); border-radius: 8px; padding: 0 5px; }
-.gbtn .tm:empty { display: none; }
+.hud-tr .btn .dot { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; border-radius: 12px; background: #ff3b3b; border: 3px solid #fff; font-size: 13px; display: none; align-items: center; justify-content: center; }
+/* «Перелистнуть» вверху окна подарков на Горе подарков */
+.gflip { position: relative; width: 100%; min-height: 50px; margin-bottom: 12px; font-size: 17px; justify-content: center; gap: 10px; }
+.gflip .ic { width: 28px; height: 28px; flex: none; }
+.gflip > .ic:last-of-type { width: 24px; height: 24px; animation: gnudge 1.2s ease-in-out infinite; }
+@keyframes gnudge { 0%, 100% { transform: translateX(0) } 50% { transform: translateX(5px) } }
+.gflip .tm { font-style: normal; font-size: 14px; background: rgba(0,0,0,.22); border-radius: 9px; padding: 1px 8px; }
+.gflip .tm:empty { display: none; }
+.gflip .dot { position: absolute; top: -9px; right: -7px; min-width: 26px; height: 26px; border-radius: 13px; background: #ff3b3b; border: 3px solid #fff; font-size: 14px; display: none; align-items: center; justify-content: center; }
+.gflip.can .dot { display: flex; animation: pop 1s infinite; }
+.sheet-bg.noft { animation: none; }
+.sheet.flip { animation: gflipIn .42s cubic-bezier(.2, .9, .3, 1.1); transform-origin: 0 50%; }
+@keyframes gflipIn { from { transform: perspective(1400px) rotateY(-75deg); opacity: .2 } 60% { opacity: 1 } }
 .hud-tr .btn { position: relative; }
 .hud-tr .btn.can::after { content: '!'; position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 12px; background: #ff3b3b; border: 3px solid #fff; font-size: 13px; display: flex; align-items: center; justify-content: center; animation: pop 1s infinite; }
 .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
@@ -411,7 +418,6 @@ button { font-family: inherit; cursor: pointer; }
 .upd.on { border-color: var(--green); background: #e9fff2; }
 .upd .ut { flex: 1; font-weight: 900; font-size: 15px; min-width: 160px; }
 .upd .btn { min-height: 40px; font-size: 15px; padding: 6px 14px; }
-@media (max-height: 480px) { .hud-gifts { top: calc(70px + var(--safe-t)); gap: 6px; } }
 
 /* ---------- автомат слияния ---------- */
 .fz-cnt { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-weight: 900; color: var(--ink); }

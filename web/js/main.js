@@ -1,14 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.8.0';
-import * as M from './models.js?v=1.8.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.8.0';
-import { Particles, EggTrail } from './trails.js?v=1.8.0';
-import { Net, cleanName } from './net.js?v=1.8.0';
-import { UI } from './ui.js?v=1.8.0';
-import { SFX } from './sfx.js?v=1.8.0';
-import { tickFx } from './worldfx.js?v=1.8.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize } from './event.js?v=1.8.0';
+import * as D from './data.js?v=1.9.0';
+import * as M from './models.js?v=1.9.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.9.0';
+import { Particles, EggTrail } from './trails.js?v=1.9.0';
+import { Net, cleanName } from './net.js?v=1.9.0';
+import { UI } from './ui.js?v=1.9.0';
+import { SFX } from './sfx.js?v=1.9.0';
+import { tickFx } from './worldfx.js?v=1.9.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize } from './event.js?v=1.9.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -591,7 +591,7 @@ function goToStall(key = 'trail') {
   if (me.pos.distanceTo(door) < 2) { enterStall(key); return; }
   me.walkTo = door.clone(); me.walkCb = () => enterStall(key);
 }
-function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else ui.openShop(); }
+function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else if (key === 'gift') ui.openGifts(); else ui.openShop(); }
 function nearStall() {
   for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key;
   if (EV && EV.wheelHere() && Math.hypot(me.pos.x - EV.wheelPos.x, me.pos.z - EV.wheelPos.z) < 6) return 'wheel';
@@ -931,6 +931,18 @@ function claimTime() {
   return g;
 }
 
+// кнопок подарков на экране нет — подарки на «Горе подарков»; когда подарок готов, напоминаем
+{
+  let wasD = false, wasT = false, t0 = performance.now();
+  setInterval(() => {
+    if (performance.now() - t0 < 6000 || ui.accEl) return;
+    const d = dailyReady(), t = timeReady();
+    if (d && !wasD) ui.toast('Тебя ждёт подарок за день на Горе подарков!', null, '#ffd23f');
+    else if (t && !wasT) ui.toast('Подарок за время готов — беги на Гору подарков!', null, '#c9a6ff');
+    wasD = d; wasT = t;
+  }, 1000);
+}
+
 // ---------- АФК: стоим на дорожке, телефон не гаснет ----------
 const afk = { on: false, lock: null, s0: 0, c0: 0, t0: 0 };
 async function wake() {
@@ -988,6 +1000,19 @@ net.onGift = o => {
   ui.toast(`Тебе подарок: ${pets.map(D.petName).join(', ')}! Смотри в инвентаре`, 'big', '#ff4dff');
   ui.update();
 };
+// забрать Админ Пэтов (по просьбе автора игры): убираем их с фермы, из инвентаря и рюкзака
+if (!Array.isArray(S.takes)) S.takes = [];
+net.onTake = o => {
+  if (DEMO || o.to !== Net.nick(S.name) || (o.id && o.id !== S.id)) return;
+  if (S.takes.includes(o.tid)) { net.clearTake(o.tid); return; }
+  const isAdmin = p => p && (p.i < 0 || p.r === 4);
+  const n = S.pets.filter(isAdmin).length + S.inv.filter(isAdmin).length + S.bag.filter(isAdmin).length;
+  S.pets = S.pets.filter(p => !isAdmin(p)); S.inv = S.inv.filter(p => !isAdmin(p)); S.bag = S.bag.filter(p => !isAdmin(p));
+  S.takes.push(o.tid);
+  if (n) { syncPets(me.plot, S.pets); sendState(); }
+  save(); net.clearTake(o.tid); ui.update();
+  if (n) ui.toast(n > 1 ? `Админ Пэтов забрали (${n})` : 'Админ Пэта забрали', 'big', '#ff7a7a');
+};
 
 // ---------- интерфейс ----------
 const G = {
@@ -1028,7 +1053,7 @@ const ui = new UI(G);
 // глобальные вайпы (огонь и снег) и колесо фортуны
 EV = createEvents({ W, scene, burst: (p, n, c, sp) => burst(p, n, c, sp), toast: (t, k, c) => ui.toast(t, k, c), camera });
 G.EV = EV;
-window.G = G; G.ui = ui;
+window.G = G; G.ui = ui; G.cam = cam; G.W = W;
 
 // деньги, пока игры не было (половина, не больше 2 часов)
 {
@@ -1105,6 +1130,7 @@ function step(dt) {
   updateOthers(dt);
   updateTrade();
   for (const m of M.adminMats) m.emissive.setHSL((performance.now() / 3000) % 1, 1, 0.5);
+  if (W.stalls.gift) W.stalls.gift.userData.ready = dailyReady() || timeReady();
   M.updateAuras(dt, performance.now() / 1000); M.updateFusers(dt);
   fxSpark.update(dt); fxConf.update(dt); fxStreak.update(dt); fxCloud.update(dt);
   updateCamera(dt);

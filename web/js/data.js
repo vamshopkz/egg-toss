@@ -1,8 +1,8 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
-import { SPIRITS } from './spirits.js?v=1.8.0';
+import { SPIRITS } from './spirits.js?v=1.9.0';
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];

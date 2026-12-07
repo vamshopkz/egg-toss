@@ -1,10 +1,10 @@
 // Глобальные вайпы: огненный (магма) и снежный (лёд), колесо фортуны с неба.
 // Прогресс НЕ стирается: меняется только вид мира, питомцы остаются такими же.
 import * as THREE from 'three';
-import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.8.0';
-import { setSkyTheme } from './world.js?v=1.8.0';
-import { textSprite, RB } from './models.js?v=1.8.0';
-import { SFX } from './sfx.js?v=1.8.0';
+import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.9.0';
+import { setSkyTheme } from './world.js?v=1.9.0';
+import { textSprite, RB } from './models.js?v=1.9.0';
+import { SFX } from './sfx.js?v=1.9.0';
 
 // ---------- расписание (время Алматы, UTC+5) ----------
 // 7–17 декабря каждый день и 27 декабря: 17:30–18:30 огненный, 18:30–19:30 снежный
@@ -14,12 +14,13 @@ export const WIPES = DAYS.flatMap(d => [
   { kind: 2, start: Date.UTC(2026, 11, d, 13, 30), end: Date.UTC(2026, 11, d, 14, 30) },
 ]);
 export const WIPE_NAME = { 1: 'Огненный вайп', 2: 'Снежный вайп' };
-// проверка без ожидания: ?wipe=demo (через 6 с огонь на 80 с, потом снег на 80 с), ?wipe=fire / ?wipe=snow — сразу
+// проверка без ожидания: ?wipe=demo (через 6 с огонь на 80 с, потом снег на 80 с), ?wipe=fire / ?wipe=snow — сразу, ?wipe=off — без вайпа
 const Q = new URLSearchParams(location.search);
 let TEST = null;
 if (Q.get('wipe') === 'demo') { const t = Date.now() + 6000, L = (+Q.get('wlen') || 80) * 1000; TEST = [{ kind: 1, start: t, end: t + L }, { kind: 2, start: t + L, end: t + 2 * L }]; }
 else if (Q.get('wipe') === 'fire') TEST = [{ kind: 1, start: Date.now() - 1000, end: Date.now() + 3600e3 }];
 else if (Q.get('wipe') === 'snow') TEST = [{ kind: 2, start: Date.now() - 1000, end: Date.now() + 3600e3 }];
+else if (Q.get('wipe') === 'off') TEST = []; // проверка без вайпа
 const LIST = () => TEST || WIPES;
 export function wipeNow(t = Date.now()) { return LIST().find(w => t >= w.start && t < w.end) || null; }
 export function wipeNext(t = Date.now()) { return LIST().filter(w => w.start > t).sort((a, b) => a.start - b.start)[0] || null; }

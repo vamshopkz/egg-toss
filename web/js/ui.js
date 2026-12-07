@@ -1,10 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.8.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.8.0';
-import { trailPreview } from './trails.js?v=1.8.0';
-import { SFX } from './sfx.js?v=1.8.0';
-import { PRIZES, drawWheelFace } from './event.js?v=1.8.0';
-import { openBook } from './book.js?v=1.8.0';
+import * as D from './data.js?v=1.9.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.9.0';
+import { trailPreview } from './trails.js?v=1.9.0';
+import { SFX } from './sfx.js?v=1.9.0';
+import { PRIZES, drawWheelFace } from './event.js?v=1.9.0';
+import { openBook } from './book.js?v=1.9.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -24,6 +24,7 @@ export const IC = {
   shop: '<svg class="ic" viewBox="0 0 32 32"><path d="M4 12h24v16H4z" fill="#fff"/><path d="M3 5h26l-2 8H5z" fill="#ff4a7a"/><path d="M9 5l-1 8M16 5v8M23 5l1 8" stroke="#fff" stroke-width="2.5"/><rect x="13" y="18" width="6" height="10" fill="#c42a55"/></svg>',
   right: '<svg class="ic" viewBox="0 0 32 32"><path d="M5 16h19M16 7l9 9-9 9" stroke="#fff" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gift: '<svg class="ic" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="15" rx="2" fill="#fff"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#fff"/><rect x="14.5" y="9" width="3" height="19" fill="#ff4a7a"/><path d="M16 9c-2-6-9-6-8-2s6 2 8 2zM16 9c2-6 9-6 8-2s-6 2-8 2z" fill="#ffd23f" stroke="#e0a100" stroke-width="1.2"/></svg>',
+  clock: '<svg class="ic" viewBox="0 0 32 32"><circle cx="16" cy="17" r="12.5" fill="#fff"/><circle cx="16" cy="17" r="9.5" fill="#ffe14d"/><path d="M16 10v7.5l5 3" stroke="#7a4dff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="12.5" y="1.5" width="7" height="3.6" rx="1.6" fill="#fff"/></svg>',
   phone: '<svg class="ic" viewBox="0 0 32 32"><rect x="8" y="2" width="16" height="28" rx="4" fill="#fff"/><rect x="10.5" y="6" width="11" height="18" rx="1.5" fill="#7a4dff"/><circle cx="16" cy="27" r="1.4" fill="#7a4dff"/><path d="M16 11v4l2.5 2" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="16" cy="15" r="5" fill="none" stroke="#fff" stroke-width="1.6"/></svg>',
   bag: '<svg class="ic" viewBox="0 0 32 32"><path d="M11 9V7a5 5 0 0 1 10 0v2" stroke="#fff" stroke-width="3" fill="none"/><rect x="5" y="9" width="22" height="20" rx="6" fill="#fff"/><rect x="9" y="17" width="14" height="8" rx="3" fill="#ff8a1c"/><path d="M9 20h14" stroke="#c95f00" stroke-width="2"/></svg>',
   moon: '<svg class="ic" viewBox="0 0 32 32"><path d="M21 4a12 12 0 1 0 7 19A10 10 0 0 1 21 4z" fill="#fff36b"/><circle cx="23" cy="9" r="1.6" fill="#fff"/><circle cx="27" cy="14" r="1.1" fill="#fff"/></svg>',
@@ -60,14 +61,7 @@ export class UI {
     const bBook = el('button', 'btn brown rbtn' + (G.S.bookSeen ? '' : ' can'), IC.book); bBook.title = 'Книга питомцев'; bBook.onclick = () => { SFX.click(); openBook(this); };
     this.bookBtn = bBook;
     this.tr.append(bBook, bSrv, bPets, bSet);
-    // подарки: за дни игры и за время игры (телефон)
-    this.giftCol = el('div', 'hud hud-gifts');
-    this.giftBtn = el('button', 'btn pink rbtn gbtn', IC.gift + '<b class="dot">!</b>'); this.giftBtn.title = 'Подарки за дни';
-    this.giftBtn.onclick = () => { SFX.click(); this.openDaily(); };
-    this.phoneBtn = el('button', 'btn purple rbtn gbtn', IC.phone + '<b class="dot">!</b><span class="tm"></span>'); this.phoneBtn.title = 'Подарки за время';
-    this.phoneBtn.onclick = () => { SFX.click(); this.openTimeGifts(); };
-    this.giftCol.append(this.giftBtn, this.phoneBtn);
-    app.append(this.giftCol);
+    // подарки за дни и за время теперь открываются на «Горе подарков» (слева за ларьком следов), кнопок на экране нет
     this.setBtn = bSet;
     G.net.onServers = () => { const f = document.querySelector('.addsrv .set-row'); if (this.srvList && (!f || f.style.display === 'none')) this.srvList(); };
     // прыжок — справа, над прокачкой
@@ -131,10 +125,6 @@ export class UI {
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
     this.bar.style.display = busy || G.afk ? 'none' : '';
     this.jumpBtn.style.display = busy || G.afk ? 'none' : '';
-    this.giftCol.style.display = busy || G.afk ? 'none' : '';
-    this.giftBtn.classList.toggle('can', G.dailyReady());
-    this.phoneBtn.classList.toggle('can', G.timeReady());
-    { const k = S.pt.got, left = k < D.TIME_GIFTS.length ? Math.max(0, D.TIME_GIFTS[k].sec - S.pt.t) : 0; this.phoneBtn.querySelector('.tm').textContent = left > 0 ? Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') : ''; }
     this.setBtn.classList.toggle('can', !!G.newVersion);
     if (busy || G.afk) this.slotMenu.classList.remove('on');
     this.thr.style.display = busy ? 'none' : '';
@@ -211,6 +201,7 @@ export class UI {
     this.ctxKey = key;
     if (key === 'sell') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Продать питомцев</span>'; }
     else if (key === 'fuse') { this.ctxBtn.className = 'btn purple ctx on'; this.ctxBtn.innerHTML = IC.fuse + '<span>Объединить питомцев</span>'; }
+    else if (key === 'gift') { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.gift + '<span>Открыть подарки</span>'; }
     else if (key === 'wheel') { this.ctxBtn.className = 'btn orange ctx on wheelctx'; this.ctxBtn.innerHTML = IC.star + '<span>Крутить колесо фортуны!</span>'; }
     else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
   }
@@ -859,11 +850,29 @@ export class UI {
     else { const i = el('img'); petThumb(g.t === 'admin' ? { b: 24, i: -1, r: 4, a: 9900 } : g.p, i); box.append(i); }
     return box;
   }
+  // «Гора подарков»: сначала подарки за дни, кнопкой «Перелистнуть» — подарки за время (и обратно)
+  openGifts() { this.openDaily(); }
+  giftFlip(toTime) {
+    const G = this.G, S = G.S;
+    const bt = el('button', 'btn ' + (toTime ? 'purple' : 'pink') + ' gflip', (toTime ? IC.clock : IC.gift) + `<span>Перелистнуть на подарки за ${toTime ? 'время' : 'дни'}</span><i class="tm"></i>` + IC.right + '<b class="dot">!</b>');
+    const upd = () => {
+      bt.classList.toggle('can', toTime ? G.timeReady() : G.dailyReady());
+      if (toTime) { const k = S.pt.got, left = k < D.TIME_GIFTS.length ? Math.max(0, D.TIME_GIFTS[k].sec - S.pt.t) : 0; bt.querySelector('.tm').textContent = left > 0 ? Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') : ''; }
+    };
+    bt.onclick = () => {
+      SFX.page();
+      if (toTime) this.openTimeGifts(); else this.openDaily();
+      this.sheet.classList.add('noft'); this.sheet.firstChild.classList.add('flip');
+    };
+    upd(); this.refreshers.push(upd);
+    return bt;
+  }
   openDaily(page = -1) {
     const G = this.G, S = G.S, N = D.DAILY.length;
     this.open('Подарки за дни игры', 'pink', b => {
       const fill = (pg) => {
-        b.innerHTML = '';
+        b.innerHTML = ''; this.refreshers = [];
+        b.append(this.giftFlip(true));
         const got = S.days.got, base = Math.floor(got / N) * N, inCycle = got - base;
         const pages = Math.ceil((N - 1) / 7); // 1–7, 8–14 … 43–50
         if (pg < 0) pg = Math.min(pages - 1, Math.floor(Math.min(inCycle, N - 1) / 7));
@@ -900,8 +909,9 @@ export class UI {
       let sig = '';
       const fill = () => {
         const k = S.pt.got, ready = G.timeReady(), s2 = k + ':' + ready;
-        if (s2 === sig) { b.querySelectorAll('[data-left]').forEach(e => { const left = Math.max(0, +e.dataset.left - S.pt.t); e.textContent = 'Через ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'); }); return; }
-        sig = s2; b.innerHTML = '';
+        if (s2 === sig) { b.querySelectorAll('[data-left]').forEach(e => { const left = Math.max(0, +e.dataset.left - S.pt.t); e.textContent = left > 0 ? 'Через ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0') : 'Готов!'; }); return; }
+        sig = s2; b.innerHTML = ''; this.refreshers = [fill];
+        b.append(this.giftFlip(false));
         b.append(el('div', 'info', 'Просто играй — через 1, 3, 6, 10 и 15 минут открываются подарки. Собрал все 5 — начинается новый круг, а подарки остаются у тебя.'));
         const grid = el('div', 'dgrid');
         D.TIME_GIFTS.forEach((x, i) => {
@@ -919,7 +929,6 @@ export class UI {
         fill();
       };
       fill();
-      this.refreshers = [fill];
     });
   }
 

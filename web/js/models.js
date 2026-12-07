@@ -1,8 +1,8 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.8.0';
-import { spiritParts } from './spirits.js?v=1.8.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.9.0';
+import { spiritParts } from './spirits.js?v=1.9.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -1226,6 +1226,7 @@ export function setSign(sign, text, color = '#ffffff') {
 // ларёк: kind 'trail' — следы (розовый), 'sell' — продажа питомцев (зелёный)
 export function makeStall(kind = 'trail') {
   if (kind === 'fuse') return makeFuser();
+  if (kind === 'gift') return makeGiftHill();
   const P = new Parts(), g = new THREE.Group(), sell = kind === 'sell';
   const col = sell ? '#2ecc71' : '#ff4a7a', col2 = sell ? '#1e9c52' : '#d92f5e', title = sell ? 'ПРОДАТЬ ПИТОМЦЕВ' : 'ЛАРЁК СЛЕДОВ';
   // помост из досок со ступеньками
@@ -1357,8 +1358,82 @@ export function makeFuser() {
   fuserSet.add(g);
   return g;
 }
+// ---------- «Гора подарков»: каменная горка со снегом, наверху большой подарок ----------
+// размер как у автомата слияния; спереди ступеньки наверх, у подножия маленькие подарки
+const hillSet = new Set();
+export function makeGiftHill() {
+  const P = new Parts(), g = new THREE.Group(), cz = -0.25, SQ = [1, 1, 0.8];
+  // трава у подножия и камень горы (гранёный, сверху площадка под подарок)
+  P.cyl('#5cbf4a', [0, 0.14, cz], 2.3, 2.45, 0.28, null, 16, SQ);
+  P.cyl('#9a8a78', [0, 1.17, cz], 0.86, 2.05, 1.9, null, 9, SQ);
+  P.cyl('#f4fbff', [0, 2.16, cz], 0.94, 1.02, 0.18, null, 9, SQ);           // снег на макушке
+  // вершинки по бокам и сзади, у каждой снежная шапка
+  const peaks = [[-1.4, 0.1, 0.95, 1.75, '#8d7d6a'], [1.45, -0.05, 0.9, 1.55, '#a39380'], [-0.75, -1.05, 1.0, 2.05, '#968673'], [0.85, -1.0, 0.95, 1.85, '#8a7a67']];
+  for (const [x, z, r, h, c] of peaks) {
+    P.cone(c, [x, 0.12 + h / 2, z], r, h, [0, x * 0.7, 0], 6);
+    P.cone('#ffffff', [x, 0.12 + h * 0.83, z], r * 0.4, h * 0.34, [0, x * 0.7, 0], 6);
+  }
+  // кустики травы на склонах
+  for (const [x, y, z] of [[-1.55, 0.3, 0.85], [1.6, 0.28, 0.7], [-0.4, 0.3, 1.25], [1.15, 0.6, 0.45], [-1.1, 0.7, 0.55]]) P.sph('#4caf50', [x, y, z], [0.32, 0.2, 0.28], null, 8);
+  // каменные ступеньки по склону спереди
+  const front = y => cz + 1.64 - (y - 0.24) * 0.52;
+  for (let k = 0; k < 6; k++) { const y = 0.3 + k * 0.32; P.box('#d8cfc0', [0, y, front(y) + 0.08], [0.9 - k * 0.04, 0.12, 0.42]); }
+  // маленькие подарки у подножия
+  const small = [[-1.85, 1.05, 0.5, '#2b8cff', '#ffffff', 0.4], [1.9, 0.95, 0.42, '#2ecc71', '#ff4a7a', -0.3], [-2.05, -0.55, 0.44, '#7a4dff', '#ffe14d', 0.2], [2.05, -0.6, 0.48, '#ffd23f', '#ff4a7a', -0.5], [0.75, 1.45, 0.34, '#ff9a1f', '#ffffff', 0.6]];
+  for (const [x, z, s, c, rc, ry] of small) {
+    P.box(c, [x, s / 2 + 0.02, z], [s, s, s], [0, ry, 0]);
+    P.box(rc, [x, s / 2 + 0.02, z], [s * 0.22, s + 0.02, s + 0.02], [0, ry, 0]);
+    P.box(rc, [x, s / 2 + 0.02, z], [s + 0.02, s + 0.02, s * 0.22], [0, ry, 0]);
+    P.sph(rc, [x, s + 0.08, z], [s * 0.28, s * 0.16, s * 0.28], null, 8);
+  }
+  const m = new THREE.Mesh(P.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  m.castShadow = true; m.receiveShadow = true; g.add(m);
+  // большой подарок наверху (отдельно — он качается и поворачивается)
+  const Q = new Parts(), gs = 1.3;
+  Q.box('#ff3b6b', [0, 0.5, 0], [gs, 1.0, gs]);
+  Q.box('#ff5c86', [0, 1.12, 0], [gs + 0.14, 0.28, gs + 0.14]);
+  Q.box('#ffd23f', [0, 0.5, 0], [0.26, 1.02, gs + 0.02]); Q.box('#ffd23f', [0, 0.5, 0], [gs + 0.02, 1.02, 0.26]);
+  Q.box('#ffd23f', [0, 1.12, 0], [0.28, 0.3, gs + 0.16]); Q.box('#ffd23f', [0, 1.12, 0], [gs + 0.16, 0.3, 0.28]);
+  for (const ry of [0, PI / 2]) for (const sx of [-1, 1]) Q.tor('#ffd23f', [Math.cos(ry) * sx * 0.27, 1.5, -Math.sin(ry) * sx * 0.27], 0.27, 0.085, [0, ry, sx * 0.75], PI * 2, 18);
+  Q.sph('#ffb800', [0, 1.33, 0], 0.17, null, 10);
+  // белые звёздочки на боках коробки
+  for (let s = 0; s < 4; s++) { const a = s * PI / 2; for (const [u, v] of [[-0.36, 0.78], [0.36, 0.26]]) Q.star('#ffffff', [Math.sin(a) * (gs / 2 + 0.01) + Math.cos(a) * u, v, Math.cos(a) * (gs / 2 + 0.01) - Math.sin(a) * u], 0.13, [0, a, 0], 0.01); }
+  const gift = new THREE.Mesh(Q.build((r, n, o) => o.set(r)), [new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.15 }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshStandardMaterial({ vertexColors: true })]);
+  gift.castShadow = true; gift.position.set(0, 2.25, cz); g.add(gift);
+  // вокруг подарка кружатся звёздочки
+  const S2 = new Parts();
+  for (let k = 0; k < 7; k++) { const t = k / 7 * PI * 2; S2.star('g:' + RB[k], [Math.cos(t) * 1.25, (k % 2) * 0.35, Math.sin(t) * 1.25], 0.14, [0, -t, 0]); }
+  const spark = new THREE.Mesh(S2.build((r, n, o) => o.set(r)), [new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })]);
+  spark.position.set(0, 2.95, cz); spark.userData.noEdge = true; g.add(spark);
+  const sign = textSprite('ГОРА ПОДАРКОВ', '#fff36b', 2.2, 'rgba(255,74,122,0.95)');
+  sign.position.set(0, 4.75, 0.3); g.add(sign);
+  // красный значок «!» — когда можно забрать подарок
+  const bc = document.createElement('canvas'); bc.width = bc.height = 128;
+  { const x = bc.getContext('2d'); x.fillStyle = '#ff2d55'; x.beginPath(); x.arc(64, 64, 58, 0, PI * 2); x.fill(); x.lineWidth = 8; x.strokeStyle = '#ffffff'; x.stroke(); x.fillStyle = '#ffffff'; x.font = '900 88px Nunito, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('!', 64, 70); }
+  const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt, transparent: true, depthTest: false }));
+  badge.scale.setScalar(0.85); badge.position.set(1.05, 3.95, cz + 0.3); badge.renderOrder = 6; badge.visible = false; g.add(badge);
+  // где на горе огонь и сосульки во время вайпа: край снежной макушки и вершинки
+  const edge = [];
+  for (let k = 0; k < 9; k++) { const t = k / 9 * PI * 2; edge.push(new THREE.Vector3(Math.cos(t) * 0.98, 2.24, cz + Math.sin(t) * 0.8)); }
+  for (const [x, z, r, h] of peaks) edge.push(new THREE.Vector3(x, 0.12 + h * 0.72, z));
+  g.userData = { gift, spark, badge, t: 0, ready: false, edge };
+  hillSet.add(g);
+  return g;
+}
 // крутить вихрь и кольца; boost — когда только что объединили (быстрее и ярче)
 export function updateFusers(dt) {
+  for (const g of hillSet) {
+    const u = g.userData; u.t += dt;
+    const k = u.ready ? 1 : 0;
+    u.gift.rotation.y += dt * (0.35 + k * 0.5);
+    u.gift.position.y = 2.25 + Math.max(0, Math.sin(u.t * (2 + k * 3))) * (0.06 + k * 0.16);
+    u.gift.rotation.z = k ? Math.sin(u.t * 14) * 0.06 * Math.max(0, Math.sin(u.t * 1.7)) : 0;
+    u.spark.rotation.y -= dt * (0.8 + k * 1.6);
+    u.spark.position.y = 2.95 + Math.sin(u.t * 2) * 0.12;
+    u.badge.visible = u.ready;
+    if (u.ready) u.badge.position.y = 3.95 + Math.abs(Math.sin(u.t * 4)) * 0.25;
+  }
   for (const g of fuserSet) {
     const u = g.userData; u.t += dt; u.boost = Math.max(0, (u.boost || 0) - dt);
     u.swirl.rotation.y += dt * (1.2 + u.boost * 8);

@@ -1,12 +1,13 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.8.0';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.8.0';
-import { fxify, dress, decorate, edgePoints, textures, createAtmos, defaultTheme } from './worldfx.js?v=1.8.0';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.9.0';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.9.0';
+import { fxify, dress, decorate, edgePoints, textures, createAtmos, defaultTheme } from './worldfx.js?v=1.9.0';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
-// посередине карты — таблица рекордов, по бокам — ларьки; справа за ларьком продажи — автомат слияния
-export const STALLS = [{ key: 'trail', x: -20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'fuse', x: 30, z: -1.5, w: 4.4, d: 3.4 }];
+// посередине карты — таблица рекордов, по бокам — ларьки; справа за ларьком продажи — автомат слияния,
+// слева за ларьком следов — «Гора подарков» (такого же размера, как автомат)
+export const STALLS = [{ key: 'trail', x: -20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'sell', x: 20, z: -1.5, w: 4.4, d: 3.4 }, { key: 'fuse', x: 30, z: -1.5, w: 4.4, d: 3.4 }, { key: 'gift', x: -30, z: -1.5, w: 4.4, d: 3.4 }];
 // три таблицы рекордов: бросок, деньги, сила
 // таблицы стоят полукругом и смотрят в одну точку (центр полукруга)
 export const ARC = { x: 0, z: 7, r: 10, a: 1.0 };
@@ -154,7 +155,14 @@ export function createWorld(renderer) {
 
   // ларёк
   W.stalls = {};
-  for (const st of STALLS) { const g = makeStall(st.key); g.position.set(st.x, 0, st.z); scene.add(g); W.stalls[st.key] = g; dress(g, { det: st.key === 'fuse' ? 'fine' : 'planks', s: 0.9, k: 0.55, m: 1.2 }); decorate(g, edgePoints(g, 1.1, 0.1), { flame: 0.9, ice: 0.8 }); }
+  for (const st of STALLS) {
+    const g = makeStall(st.key); g.position.set(st.x, 0, st.z); scene.add(g); W.stalls[st.key] = g;
+    if (st.key === 'gift') { // у горы каменная текстура только на самой горе, подарки остаются гладкими
+      dress(g.children[0], { det: 'cobble', s: 0.9, k: 0.45, m: 1.1 }); g.userData.theme = defaultTheme();
+      decorate(g, g.userData.edge, { flame: 0.8, ice: 0.6 }); continue;
+    }
+    dress(g, { det: st.key === 'fuse' ? 'fine' : 'planks', s: 0.9, k: 0.55, m: 1.2 }); decorate(g, edgePoints(g, 1.1, 0.1), { flame: 0.9, ice: 0.8 });
+  }
   W.boards = {};
   for (const bd of BOARDS) { const g = makeBoard(bd.kind); g.position.set(bd.x, 0, bd.z); g.rotation.y = bd.rot; scene.add(g); W.boards[bd.kind] = g; dress(g, { det: 'planks', s: 1.0, k: 0.5 }); }
   // каменная площадка-полукруг под таблицами
