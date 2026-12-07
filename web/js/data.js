@@ -1,8 +1,8 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
-import { SPIRITS } from './spirits.js?v=1.10.1';
+import { SPIRITS } from './spirits.js?v=1.11.0';
 
-export const VERSION = '1.10.1';
+export const VERSION = '1.11.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -536,6 +536,9 @@ export const ADMIN_I = -1;
 // за сколько продать в ларьке: доход за 2 минуты
 export const sellPrice = p => Math.max(5, Math.round(petIncome(p) * 120));
 export const INV_SLOTS = 7; // клеток в инвентаре, остальное — в рюкзак
+// сколько яиц бросать за раз: 3 и 10 покупаются навсегда (выбор — на шкале броска)
+export const MULTI = [{ n: 1, cost: 0, w: '1 яйцо' }, { n: 3, cost: 20e6, w: '3 яйца' }, { n: 10, cost: 1e12, w: '10 яиц' }];
+export const petsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'питомец' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'питомца' : 'питомцев';
 export function petName(p) {
   return petName0(p) + (p.fu > 1 ? ' ★' + p.fu : '');
 }

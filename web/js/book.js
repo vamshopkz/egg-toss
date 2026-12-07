@@ -2,9 +2,9 @@
 // На странице все 42 питомца яйца в 4 видах — обычные, изумрудные, золотые, алмазные — и под каждым название.
 // Картинки питомцев заранее нарисованы в book/e<яйцо>.webp (tools/book.sh). Если питомцы поменялись,
 // а картинки ещё старые — такое яйцо рисуется прямо в игре.
-import * as D from './data.js?v=1.10.1';
-import { SFX } from './sfx.js?v=1.10.1';
-import { petThumb, eggIcon } from './thumbs.js?v=1.10.1';
+import * as D from './data.js?v=1.11.0';
+import { SFX } from './sfx.js?v=1.11.0';
+import { petThumb, eggIcon } from './thumbs.js?v=1.11.0';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

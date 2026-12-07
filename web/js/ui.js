@@ -1,10 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.10.1';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.10.1';
-import { trailPreview } from './trails.js?v=1.10.1';
-import { SFX } from './sfx.js?v=1.10.1';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.10.1';
-import { openBook } from './book.js?v=1.10.1';
+import * as D from './data.js?v=1.11.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.11.0';
+import { trailPreview } from './trails.js?v=1.11.0';
+import { SFX } from './sfx.js?v=1.11.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.11.0';
+import { openBook } from './book.js?v=1.11.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -33,6 +33,10 @@ export const IC = {
   book: '<svg class="ic" viewBox="0 0 32 32"><path d="M16 8C12 5 7 5 3 6.5V26c4-1.5 9-1.5 13 1.5z" fill="#fff"/><path d="M16 8c4-3 9-3 13-1.5V26c-4-1.5-9-1.5-13 1.5z" fill="#fff4dc"/><path d="M16 8v19.5" stroke="#9a5a24" stroke-width="1.8"/><path d="M6 11.5c2.5-.7 5-.6 7 .3M6 15.5c2.5-.7 5-.6 7 .3M6 19.5c2.5-.7 5-.6 7 .3" stroke="#d9a46a" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M22.5 10.6l1.4 2.8 3 .4-2.2 2.1.5 3-2.7-1.4-2.7 1.4.5-3-2.2-2.1 3-.4z" fill="#ffd23f" stroke="#e0a100" stroke-width=".9" stroke-linejoin="round"/></svg>',
   globe: '<svg class="ic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#fff" stroke-width="3"/><ellipse cx="16" cy="16" rx="6" ry="13" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M3 16h26M6 9h20M6 23h20" stroke="#fff" stroke-width="2.5"/></svg>',
 };
+// значок яиц для выбора «сколько бросать»: 1, 3 или 10 (горкой)
+const EGG_AT = { 1: [[16, 16.5, 1.25]], 3: [[9, 20, 0.85], [23, 20, 0.85], [16, 13, 0.95]], 10: [[5, 25, 0.52], [12.3, 25, 0.52], [19.7, 25, 0.52], [27, 25, 0.52], [8.7, 18, 0.52], [16, 18, 0.52], [23.3, 18, 0.52], [12.3, 11, 0.52], [19.7, 11, 0.52], [16, 4.5, 0.52]] };
+const eggsIcon = n => '<svg class="eic" viewBox="0 0 32 32">' + EGG_AT[n].map(([x, y, k]) => `<ellipse cx="${x}" cy="${y}" rx="${5.6 * k}" ry="${7.2 * k}" fill="#fff6dc" stroke="#c98a3a" stroke-width="${1.6 * k + 0.4}"/><ellipse cx="${x - 1.6 * k}" cy="${y - 2.6 * k}" rx="${1.5 * k}" ry="${2.2 * k}" fill="#fff"/>`).join('') + '</svg>';
+const LOCK = '<svg viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -83,7 +87,7 @@ export class UI {
     this.bagBtn = el('button', 'btn orange bagbtn', IC.bag + '<span>Рюкзак</span><b class="cnt"></b>'); this.bagBtn.title = 'Рюкзак';
     this.bagBtn.onclick = () => { SFX.click(); this.openBag(); };
     this.slotMenu = el('div', 'slotmenu');
-    this.thr = el('button', 'btn yellow throw', IC.egg + '<span>БРОСИТЬ</span>');
+    this.thr = el('button', 'btn yellow throw', IC.egg + '<span>БРОСИТЬ</span><b class="xn"></b>');
     this.bar.append(this.slots, this.bagBtn, this.thr);
     this.invSig = '';
     // АФК на дорожке
@@ -93,6 +97,8 @@ export class UI {
     // первое нажатие — шкала, второе (по кнопке или по экрану) — бросок
     this.thr.addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode === 'charge') G.releaseCharge(); else G.startCharge(); });
     this.meterEl = el('div', 'meter', '<div class="lbl"></div><div class="bar"><b></b></div>');
+    // над шкалой: сколько яиц бросать (3 и 10 — купить навсегда)
+    this.eggSel = el('div', 'eggsel'); this.meterEl.prepend(this.eggSel); this.eggAsk = 0;
     this.ctxBtn = el('button', 'btn pink ctx', IC.shop + '<span>Зайти в ларёк</span>'); this.ctxBtn.onclick = () => { if (this.ctxKey) G.goToStall(this.ctxKey); };
     this.joyEl = el('div', 'joy', '<b></b>');
     this.joyHint = el('div', 'joyhint');
@@ -123,6 +129,7 @@ export class UI {
     if (luck) this.sLuck.lastChild.textContent = '+' + Math.round(luck * 100) + '% удачи';
     const can = (S.pen < D.PEN_MAX && S.coins >= D.PEN_COST[S.pen]) || (S.tm < D.TM_MAX && S.coins >= D.TM_COST[S.tm]);
     this.upg.classList.toggle('can', can);
+    { const N = G.eggCount(), xn = this.thr.querySelector('.xn'); xn.textContent = N > 1 ? '×' + N : ''; xn.style.display = N > 1 ? '' : 'none'; }
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
     this.bar.style.display = busy || G.afk ? 'none' : '';
     this.jumpBtn.style.display = busy || G.afk ? 'none' : '';
@@ -178,9 +185,40 @@ export class UI {
     this.meterEl.classList.toggle('on', !!on);
     this.meterEl.classList.toggle('stop', !!stop);
     this.thr.classList.toggle('aim', !!on && !stop);
+    this.eggSel.style.display = on && !stop ? '' : 'none';
     if (!on) return;
-    this.meterEl.querySelector('b').style.left = (p * 100) + '%';
+    if (!stop) this.drawEggSel();
+    this.meterEl.querySelector('.bar b').style.left = (p * 100) + '%';
     this.meterEl.querySelector('.lbl').innerHTML = stop ? `${esc(label)}<small>${esc(sub)} · бросаю!</small>` : `${esc(label)}<small>${esc(sub)} · нажми на экран!</small>`;
+  }
+
+  // кнопки «1 яйцо / 3 яйца / 10 яиц» на шкале броска; некупленные — с ценой, покупка в 2 нажатия
+  drawEggSel(force) {
+    const G = this.G, S = G.S, cur = G.eggCount();
+    const sig = cur + '|' + D.MULTI.map(m => (G.eggOwned(m.n) ? 'o' : S.coins >= m.cost ? 'y' : 'n')).join('') + '|' + this.eggAsk;
+    if (!force && sig === this.eggSig) return;
+    this.eggSig = sig; this.eggSel.innerHTML = '';
+    for (const m of D.MULTI) {
+      const own = G.eggOwned(m.n), ask = this.eggAsk === m.n;
+      const cls = 'esel' + (own ? (m.n === cur ? ' on' : '') : ' lock' + (S.coins >= m.cost ? ' can' : '')) + (ask ? ' buy' : '');
+      const sub = own ? (m.n === cur ? 'выбрано' : 'выбрать') : ask ? `купить за ${D.fmt(m.cost)}?` : `${LOCK}навсегда · ${D.fmt(m.cost)}`;
+      const b = el('button', cls, `${eggsIcon(m.n)}<div><span>${m.w}</span><small>${sub}</small></div>`);
+      b.onclick = e => { e.stopPropagation(); b.blur(); this.eggTap(m); };
+      this.eggSel.append(b);
+    }
+  }
+  eggTap(m) {
+    const G = this.G, S = G.S;
+    SFX.click();
+    if (G.eggOwned(m.n)) { G.setEggN(m.n); this.eggAsk = 0; this.drawEggSel(true); return; }
+    if (S.coins < m.cost) { this.toast(`Не хватает монет: ${m.w} навсегда стоят ${D.fmt(m.cost)}`); return; }
+    if (this.eggAsk !== m.n) { // первое нажатие — спрашиваем, второе — покупаем
+      this.eggAsk = m.n; clearTimeout(this.eggAskT); this.eggAskT = setTimeout(() => { this.eggAsk = 0; }, 5000);
+      this.drawEggSel(true); return;
+    }
+    this.eggAsk = 0;
+    if (G.buyMulti(m.n) === 'ok') this.toast(`Куплено! Теперь можно бросать по ${m.w}`, 'big', '#fff36b');
+    this.drawEggSel(true);
   }
 
   altitude(a, name) {
@@ -305,6 +343,29 @@ export class UI {
     { const iv = el('button', 'btn blue', o.invSlotsFull ? 'В рюкзак' : 'В инвентарь'); iv.onclick = () => done('inv'); bt.append(iv); }
     const rl = el('button', 'btn gray', 'Отпустить'); rl.onclick = () => done('release'); bt.append(rl);
     if (o.full) { const n = el('div', 'info', o.invSlotsFull ? 'Загон полный! Если поменять, слабый питомец уйдёт из загона в рюкзак (инвентарь занят), а новый встанет на его место.' : 'Загон полный! Если поменять, слабый питомец уйдёт из загона в инвентарь, а новый встанет на его место.'); n.style.margin = '0 0 8px'; r.insertBefore(n, bt); }
+    document.body.append(r); this.resEl = r;
+  }
+
+  // бросок 3 или 10 яиц: все питомцы сразу и две кнопки — лучших в загон или всех в инвентарь
+  resultMulti(list, o, cb) {
+    list = list.slice().sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p)); // самые доходные — первыми
+    const N = list.length, sum = list.reduce((a, x) => a + D.petIncome(x.p), 0), bestN = Math.max(...list.map(x => x.n));
+    const r = el('div', 'result multi');
+    r.innerHTML = `<div class="nm">${N} ${D.petsWord(N)} · ${esc(D.BIOMES[o.b].name)} яйцо</div><div class="rows"><span>Доход всех: <b>+${D.fmt(sum)}/с</b></span><span>Лучшее число: <b>${D.fmt(bestN)}</b></span></div>`;
+    const g = el('div', 'mres' + (N > 3 ? ' many' : ''));
+    for (const { p } of list) {
+      const c = el('div', 'mini r' + p.r), img = el('img'); petThumb(p, img);
+      c.append(img, el('div', 'nm', esc(D.petName(p))), el('div', 'inc', '+' + D.fmt(D.petIncome(p)) + '/с'));
+      if (D.auraOf(p)) c.append(el('div', 'au', esc(D.auraOf(p).name)));
+      g.append(c);
+    }
+    const info = el('div', 'info', o.free >= N ? 'Места в загоне хватит всем.' : o.free > 0 ? `В загоне свободно ${o.free}: туда встанут лучшие, остальные — в инвентарь.` : 'Загон полный: новые встанут вместо слабых, если они лучше.');
+    const bt = el('div', 'btns');
+    const done = c => { SFX.click(); r.remove(); this.resEl = null; cb(c); };
+    const k = el('button', 'btn', IC.pawc + (o.free >= N ? 'Все — в загон!' : 'Лучших — в загон')); k.onclick = () => done('best');
+    const iv = el('button', 'btn blue', 'Все — в инвентарь'); iv.onclick = () => done('inv');
+    bt.append(k, iv);
+    r.append(g, info, bt);
     document.body.append(r); this.resEl = r;
   }
 

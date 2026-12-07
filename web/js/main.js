@@ -1,14 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.10.1';
-import * as M from './models.js?v=1.10.1';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.10.1';
-import { Particles, EggTrail } from './trails.js?v=1.10.1';
-import { Net, cleanName } from './net.js?v=1.10.1';
-import { UI } from './ui.js?v=1.10.1';
-import { SFX } from './sfx.js?v=1.10.1';
-import { tickFx } from './worldfx.js?v=1.10.1';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.10.1';
+import * as D from './data.js?v=1.11.0';
+import * as M from './models.js?v=1.11.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.11.0';
+import { Particles, EggTrail } from './trails.js?v=1.11.0';
+import { Net, cleanName } from './net.js?v=1.11.0';
+import { UI } from './ui.js?v=1.11.0';
+import { SFX } from './sfx.js?v=1.11.0';
+import { tickFx } from './worldfx.js?v=1.11.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.11.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -244,6 +244,16 @@ function updateTM(dt, input) {
 let mode = 'idle'; // idle, charge, fly, land, crack, reveal, result, toPen
 const charge = { t: 0, p: 0, lock: false };
 let egg = null, fly = null, hatch = null;
+// сколько яиц бросаем за раз: 1, а 3 и 10 — если купили навсегда (кнопки на шкале броска)
+const eggOwned = n => n === 1 || (n === 3 && !!S.m3) || (n === 10 && !!S.m10);
+function eggCount() { const n = +S.eggN || 1; return eggOwned(n) ? n : 1; }
+function setEggN(n) { if (!eggOwned(n)) return false; S.eggN = n; save(); ui.update(); return true; }
+function buyMulti(n) {
+  const x = D.MULTI.find(m => m.n === n); if (!x || eggOwned(n)) return 'have';
+  if (S.coins < x.cost) return 'money';
+  S.coins -= x.cost; if (n === 3) S.m3 = 1; else S.m10 = 1; S.eggN = n; save(); ui.update(); SFX.coin();
+  return 'ok';
+}
 function startCharge() {
   if (mode !== 'idle' || ui.isOpen()) return;
   SFX.unlock();
@@ -263,16 +273,56 @@ function doThrow(p) {
   const h = Math.max(1, D.maxHeight(S.str) * (perfect ? 1.1 : p));
   ui.meter(false);
   me.ry = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
-  const fwd = new THREE.Vector3(Math.sin(me.ry), 0, Math.cos(me.ry));
-  const land = me.pos.clone().addScaledVector(fwd, 2.4); collide(land, 0.6);
+  let fwd = new THREE.Vector3(Math.sin(me.ry), 0, Math.cos(me.ry)), F = null;
+  const N = eggCount();
+  if (N > 1) { // 3 и 10 яиц: ищем свободное место (не в загоне, не на ларьке, не у стены) — игрок к нему поворачивается
+    // ещё камера: где она встанет и что между ней и яйцами не было загона
+    let best = null;
+    out: for (const da of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI]) for (const sg of [1, -1]) {
+      const ry = me.ry + da, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), fm = eggFormation(f, N, sg);
+      const cp = fm.land.clone().addScaledVector(fm.cd, 4.4 * (N === 3 ? 1.5 : 2.2));
+      const free = fm.at.filter(spotFree).length + (spotFree(cp) && !penBetween(fm.land, cp) ? N : 0);
+      if (!best || free > best.free) best = { ry, f, fm, free };
+      if (free === 2 * N) break out;
+    }
+    me.ry = best.ry; fwd = best.f; F = best.fm; F.at.forEach(v => collide(v, 0.6));
+  }
+  const land = F ? F.land : me.pos.clone().addScaledVector(fwd, 2.4); if (!F) collide(land, 0.6);
   egg = M.makeEgg(0); egg.scale.setScalar(0.62); egg.position.copy(me.pos).add(new THREE.Vector3(0, 2.2, 0)); scene.add(egg);
   const lg = Math.log10(1 + h);
-  fly = { h, t: 0, Tu: 1.2 + 0.5 * lg, Th: 0.35, Td: 0.85 + 0.32 * lg, b: 0, from: egg.position.clone(), land, maxB: D.biomeAt(h), spin: (Math.random() - 0.5) * 8 };
+  fly = { h, t: 0, Tu: 1.2 + 0.5 * lg, Th: 0.35, Td: 0.85 + 0.32 * lg, b: 0, from: egg.position.clone(), land, maxB: D.biomeAt(h), spin: (Math.random() - 0.5) * 8, ex: [] };
+  // 3 или 10 яиц: летят вокруг главного и падают рядами перед камерой (лучшее яйцо — спереди в середине)
+  if (F) {
+    const at = F.at;
+    fly.land = at[0]; fly.center = land.clone(); fly.camDir = F.cd;
+    for (let k = 1; k < N; k++) {
+      const e = M.eggTwin(egg); e.scale.setScalar(0.62); e.position.copy(egg.position); scene.add(e);
+      const a = N === 3 ? (k === 1 ? Math.PI : 0) : (k - 1) / (N - 1) * Math.PI * 2, rr = N === 3 ? 1.25 : 1.7;
+      fly.ex.push({ e, land: at[k], ox: Math.cos(a) * rr, oy: Math.sin(a) * rr * 0.8, spin: (Math.random() - 0.5) * 8 });
+    }
+  }
   trail.set(S.trail);
   mode = 'fly'; me.anim = 3; me.animT = 0.45; SFX.whoosh(); fly.snd = SFX.flyStart(h);
   if (perfect) ui.toast('ИДЕАЛЬНЫЙ БРОСОК!', 'big', '#fff36b');
-  net.send({ t: 'T', h: Math.round(h), tr: S.trail });
+  net.send({ t: 'T', h: Math.round(h), tr: S.trail, c: N });
   if (h > S.best) S.best = h;
+}
+// где лягут 3 или 10 яиц: подальше от игрока, рядами поперёк взгляда камеры (лучшее — спереди в середине)
+function eggFormation(fwd, N, sg = 1) {
+  const land = me.pos.clone().addScaledVector(fwd, 2.4 + (N === 3 ? 2.6 : 4.4)); collide(land, 0.6);
+  const away = me.pos.clone().sub(land).setY(0).normalize(), side = new THREE.Vector3(away.z * sg, 0, -away.x * sg);
+  const cd = away.multiplyScalar(0.3).addScaledVector(side, 0.95).normalize(), row = new THREE.Vector3(cd.z, 0, -cd.x);
+  const spots = N === 3 ? [[0, 0], [-2.3, 0], [2.3, 0]] : [[0, 1.8], [-2.3, 1.8], [2.3, 1.8], [-3.45, 0], [-1.15, 0], [1.15, 0], [3.45, 0], [-2.3, -1.8], [0, -1.8], [2.3, -1.8]];
+  return { land, cd, at: spots.map(([a, d]) => land.clone().addScaledVector(row, a).addScaledVector(cd, d)) };
+}
+function spotFree(v) {
+  const c = v.clone(); collide(c, 0.9); if (c.distanceToSquared(v) > 0.0025) return false; // стена, ларёк, таблица рекордов
+  for (const P of W.plots) if (Math.abs(v.x - P.q.pen.x) < P.half + 1.4 && Math.abs(v.z - P.q.pen.z) < P.half + 1.4) return false; // внутри загона
+  return true;
+}
+function penBetween(a, b) { // загон на линии от яиц до камеры
+  for (let k = 1; k < 8; k++) { const x = a.x + (b.x - a.x) * k / 8, z = a.z + (b.z - a.z) * k / 8; for (const P of W.plots) if (Math.abs(x - P.q.pen.x) < P.half + 0.6 && Math.abs(z - P.q.pen.z) < P.half + 0.6) return true; }
+  return false;
 }
 const _v = new THREE.Vector3(), _c = new THREE.Color();
 function updateFly(dt) {
@@ -288,6 +338,13 @@ function updateFly(dt) {
   const vis = a < 1 ? 2.2 * a + 0.0 : 2.2 + 22 * Math.log(1 + a / 8);
   egg.position.set(f.from.x + (f.land.x - f.from.x) * tt, Math.max(0, done ? 0 : vis), f.from.z + (f.land.z - f.from.z) * tt);
   egg.rotation.x += dt * f.spin; egg.rotation.z += dt * f.spin * 0.6;
+  if (f.ex.length) { // остальные яйца — вокруг главного, поперёк взгляда камеры; к земле сходятся к своим местам
+    const sx = Math.cos(cam.yaw), sz = -Math.sin(cam.yaw), sp = Math.min(1, tt * 5) * Math.min(1, (1 - tt) * 4);
+    for (const x of f.ex) {
+      x.e.position.set(f.from.x + (x.land.x - f.from.x) * tt + sx * x.ox * sp, done ? 0 : Math.max(0, vis + x.oy * sp), f.from.z + (x.land.z - f.from.z) * tt + sz * x.ox * sp);
+      x.e.rotation.x += dt * x.spin; x.e.rotation.z += dt * x.spin * 0.6;
+    }
+  }
   const b = D.biomeAt(a); // яйца сравниваем по высоте: номер яйца не равен его порядку по высоте
   if (D.BIOMES[b].h > D.BIOMES[f.b].h) {
     f.b = b; M.setEggBiome(egg, b); SFX.morph();
@@ -315,21 +372,31 @@ function landEgg() {
   egg.position.copy(fly.land); egg.rotation.set(0, 0, 0);
   burst(egg.position, 20, ['#d9c49a', '#ffffff'], 3);
   const luck = totalLuck(), b = fly.maxB;
+  const rolls = [rollHatch(b, luck, true)];
+  for (let k = 0; k < fly.ex.length; k++) rolls.push(rollHatch(b, luck, false));
+  rolls.sort((x, y) => y.n - x.n); // лучший — главный (спереди в середине, его число показываем при открытии)
+  let camDir = fly.camDir;
+  if (!camDir) { const away = me.pos.clone().sub(fly.land).setY(0).normalize(), side = new THREE.Vector3(away.z, 0, -away.x); camDir = away.multiplyScalar(0.3).addScaledVector(side, 0.95).normalize(); }
+  const N = 1 + fly.ex.length;
+  hatch = { at: fly.land.clone(), center: (fly.center || fly.land).clone(), ...rolls[0], grow: 0, growing: false, taps: 0, k: 0, pet: null, rev: 0, revT: 0, bounce: 0, camDir: camDir.clone(), halves: null, t: 0, camK: N === 1 ? 1 : N === 3 ? 1.5 : 2.2,
+    ex: fly.ex.map((x, k) => ({ egg: x.e, at: x.land.clone(), ...rolls[k + 1], pet: null, halves: null, topV: null, grow: 0, growing: false, gNow: 1 })) };
+  for (const x of hatch.ex) { x.egg.position.copy(x.at); x.egg.rotation.set(0, 0, 0); burst(x.at, 8, ['#d9c49a', '#ffffff'], 3); }
+  setTimeout(() => { if (mode === 'land') { mode = 'crack'; ui.hint('Тыкай по яйцу! 0/3'); } }, 450);
+}
+// что выпало из одного яйца: питомец, его число, размер, аура и числа для 5 тычков
+function rollHatch(b, luck, main) {
   const i = D.rollPet(Math.random, luck); let n = D.rollNumber(b, Math.random, luck);
-  const sz = +Q.get('size') || D.rollSize();
-  const force = { admin: 777777, diamond: 64000, gold: 25000, emerald: 4200 }[Q.get('force')]; if (force) n = force;
+  const sz = (main && +Q.get('size')) || D.rollSize();
+  const force = main && { admin: 777777, diamond: 64000, gold: 25000, emerald: 4200 }[Q.get('force')]; if (force) n = force;
   const r = D.rarityOf(n);
   const final = r === 4 ? { b, i: -1, r: 4, s: sz } : { b, i, r, s: sz };
   // число больше 1000 — у питомца аура (одна из 10 000)
-  if (n > 1000) { const fa = Q.has('aura') ? Math.max(0, Math.min(D.AURAS.length - 1, +Q.get('aura') | 0)) : -1; if (fa >= 0) final.a = fa; else if (Math.random() < D.AURA_CHANCE) final.a = D.rollAura(); }
+  if (n > 1000) { const fa = main && Q.has('aura') ? Math.max(0, Math.min(D.AURAS.length - 1, +Q.get('aura') | 0)) : -1; if (fa >= 0) final.a = fa; else if (Math.random() < D.AURA_CHANCE) final.a = D.rollAura(); }
   const nums = [0];
   for (let k = 1; k < 5; k++) nums.push(Math.max(nums[k - 1] + 1, Math.round(n * Math.pow(k / 5, 2.3) * (0.8 + Math.random() * 0.3))));
   nums.push(n);
   for (let k = 4; k >= 1; k--) if (nums[k] >= nums[k + 1]) nums[k] = Math.max(1, nums[k + 1] - 1);
-  const away = me.pos.clone().sub(fly.land).setY(0).normalize();
-  const side = new THREE.Vector3(away.z, 0, -away.x);
-  hatch = { at: fly.land.clone(), b, i, n, r, final, nums, sz, grow: 0, growing: false, taps: 0, k: 0, pet: null, rev: 0, revT: 0, bounce: 0, camDir: away.multiplyScalar(0.3).addScaledVector(side, 0.95).normalize(), halves: null, t: 0 };
-  setTimeout(() => { if (mode === 'land') { mode = 'crack'; ui.hint('Тыкай по яйцу! 0/3'); } }, 450);
+  return { b, i, n, r, final, nums, sz };
 }
 function hatchTap() {
   const h = hatch; if (!h) return;
@@ -339,6 +406,7 @@ function hatchTap() {
     if (h.taps < 3) {
       M.crackEgg(egg, h.taps); SFX.crack(h.taps);
       burst(egg.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 14, [D.BIOMES[h.b].egg[0], '#ffffff'], 3, fxConf);
+      for (const x of h.ex) burst(x.at.clone().add(new THREE.Vector3(0, 0.6, 0)), 6, [D.BIOMES[h.b].egg[0], '#ffffff'], 3, fxConf);
       ui.hint(`Тыкай по яйцу! ${h.taps}/3`);
     } else openEgg();
   } else if (mode === 'reveal') {
@@ -350,6 +418,7 @@ function hatchTap() {
     burst(h.at.clone().add(new THREE.Vector3(0, 0.6, 0)), 10 + h.k * 4, [D.RARITY[r].color, '#ffffff'], 3);
     if (h.k < 5) ui.hint(`Тыкни по питомцу! ${h.k}/5`);
     else finishReveal();
+    if (h.k < 5 && h.ex.length) ui.hint(`Тыкни по питомцам! ${h.k}/5`);
   }
 }
 function openEgg() {
@@ -362,8 +431,17 @@ function openEgg() {
   h.pet.rotation.y = Math.atan2(h.camDir.x, h.camDir.z);
   scene.add(h.pet);
   burst(h.at.clone().add(new THREE.Vector3(0, 0.6, 0)), 40, ['#ffffff', '#fff36b'], 5);
+  for (const x of h.ex) {
+    x.halves = M.splitEgg(x.egg);
+    x.topV = new THREE.Vector3(h.camDir.z * 1.5 + (Math.random() - 0.5) * 2, 5 + Math.random() * 1.5, -h.camDir.x * 1.5 + (Math.random() - 0.5) * 2);
+    x.pet = M.makePet({ b: x.b, i: x.i < 0 ? 0 : x.i, r: x.r === 4 ? 0 : x.r }, true); M.setReveal(x.pet, 0);
+    x.pet.position.copy(x.at); x.pet.position.y = x.pet.userData.hover; x.pet.scale.setScalar(0.01);
+    x.pet.rotation.y = Math.atan2(h.camDir.x, h.camDir.z);
+    scene.add(x.pet);
+    burst(x.at.clone().add(new THREE.Vector3(0, 0.6, 0)), 14, ['#ffffff', '#fff36b'], 4);
+  }
   mode = 'reveal'; h.k = 0; h.t = 0;
-  ui.hint('Тыкни по питомцу 5 раз!');
+  ui.hint(h.ex.length ? 'Тыкни по питомцам 5 раз!' : 'Тыкни по питомцу 5 раз!');
 }
 function finishReveal() {
   const h = hatch, r = h.r;
@@ -382,10 +460,15 @@ function finishReveal() {
     burst(h.at.clone().add(new THREE.Vector3(0, 1, 0)), 30, ['#ffffff', '#fff36b', '#2ecc71'], 5, fxConf);
   }
   SFX.rare(r);
+  // остальные яйца (бросок 3 или 10 яиц): админ-пэты меняют вид, редкие — салют
+  for (const x of h.ex) {
+    if (x.r === 4) { scene.remove(x.pet); if (x.halves) x.halves.bottom.visible = false; x.pet = M.makePet(x.final, true); x.pet.position.copy(x.at); x.pet.position.y = x.pet.userData.hover; x.pet.rotation.y = Math.atan2(h.camDir.x, h.camDir.z); scene.add(x.pet); }
+    if (x.r > 0) burst(x.at.clone().add(new THREE.Vector3(0, 1, 0)), 14 + x.r * 8, [D.RARITY[x.r].color, '#ffffff'], 4 + x.r, fxConf);
+  }
   // после 5 тычков питомец вырастает до своего размера
   setTimeout(() => {
     if (!hatch || hatch !== h) return;
-    h.growing = true;
+    h.growing = true; for (const x of h.ex) x.growing = true;
     const zi = D.sizeIdx(h.sz);
     ui.toast(`${D.sizeName(h.final)}! ${D.fmtSize(h.sz)}`, 'big', D.SIZES[zi].color);
     if (zi >= 3) SFX.rare(Math.min(4, zi - 2)); else SFX.tick(1);
@@ -401,14 +484,31 @@ function finishReveal() {
     burst(h.at.clone().add(new THREE.Vector3(0, 1, 0)), 40, A.c, 6, fxSpark);
     SFX.rare(Math.min(4, h.final.a));
   }, r === 4 ? 1500 : 1100);
-  const key = D.petKey(h.final), was = S.found[key] || 0;
-  S.found[key] = Math.max(was, h.final.r + 1); S.hatched++;
-  if (!was) setTimeout(() => ui.toast('Новый питомец в коллекции!'), 900);
-  if (r >= 2) net.send({ t: 'H', b: h.final.b, i: h.final.i, r });
+  h.ex.forEach((x, j) => {
+    if (!(x.final.a >= 0)) return;
+    setTimeout(() => {
+      if (!hatch || hatch !== h || !x.pet) return;
+      const A = D.AURAS[x.final.a];
+      if (!S.af || typeof S.af !== 'object') S.af = {};
+      S.af[x.final.a] = 1; save();
+      M.addAura(x.pet, x.final.a);
+      ui.toast(`${A.name}! +${D.fmt(A.bonus)} в секунду`, null, A.c[0] === '#ffffff' ? '#fff8dc' : A.c[0]);
+      burst(x.at.clone().add(new THREE.Vector3(0, 1, 0)), 24, A.c, 5, fxSpark);
+    }, (r === 4 ? 1500 : 1100) + 300 * (j + 1));
+  });
+  let fresh = 0;
+  for (const x of [h, ...h.ex]) {
+    const key = D.petKey(x.final), was = S.found[key] || 0;
+    S.found[key] = Math.max(was, x.final.r + 1); S.hatched++;
+    if (!was) fresh++;
+    if (x.r >= 2) net.send({ t: 'H', b: x.final.b, i: x.final.i, r: x.r });
+  }
+  if (fresh) setTimeout(() => ui.toast(fresh > 1 ? `Новых питомцев в коллекции: ${fresh}` : 'Новый питомец в коллекции!'), 900);
   save();
   setTimeout(() => {
     if (mode !== 'reveal') return;
     mode = 'result';
+    if (h.ex.length) { ui.resultMulti([h, ...h.ex].map(x => ({ p: x.final, n: x.n })), { b: h.b, free: D.penCap(S.pen) - S.pets.length }, endMulti); return; }
     const full = S.pets.length >= D.penCap(S.pen);
     let weak = -1; if (full) { weak = 0; S.pets.forEach((p, j) => { if (D.petIncome(p) < D.petIncome(S.pets[weak])) weak = j; }); }
     ui.result(h.final, { n: h.n, luck: totalLuck(), full, weak: weak >= 0 ? S.pets[weak] : null, invFull: false, invSlotsFull: S.inv.length >= INV_SLOTS }, choice => endHatch(choice, weak));
@@ -439,9 +539,43 @@ function endHatch(choice, weak) {
   h.ft = 0;
   S.pets.push(h.final); save();
 }
+// бросок 3 или 10 яиц: «Лучших — в загон» (слабые из загона уходят в инвентарь) или «Все — в инвентарь»
+function endMulti(choice) {
+  const h = hatch; if (!h) return;
+  const P = W.plots[me.plot], fresh = new Set(), flyers = [], cnt = { pen: 0, inv: 0, bag: 0, out: 0 };
+  const all = [h, ...h.ex].sort((x, y) => D.petIncome(y.final) - D.petIncome(x.final));
+  for (const x of all) {
+    let pen = false;
+    if (choice === 'best') {
+      if (S.pets.length < D.penCap(S.pen)) pen = true;
+      else {
+        let weak = -1;
+        S.pets.forEach((p, j) => { if (!fresh.has(p) && (weak < 0 || D.petIncome(p) < D.petIncome(S.pets[weak]))) weak = j; });
+        if (weak >= 0 && D.petIncome(x.final) > D.petIncome(S.pets[weak])) { addToInventory(S.pets.splice(weak, 1)[0]); cnt.out++; pen = true; }
+      }
+    }
+    if (pen) {
+      S.pets.push(x.final); fresh.add(x.final); cnt.pen++;
+      flyers.push({ pet: x.pet, sz: x.sz, d: flyers.length * 0.08, from: x.pet.position.clone(), to: new THREE.Vector3(P.q.pen.x + (Math.random() - 0.5) * P.half, x.pet.userData.hover, P.q.pen.z + (Math.random() - 0.5) * P.half) });
+    } else {
+      cnt[addToInventory(x.final)]++;
+      burst(x.pet.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 14, ['#ffd23f', '#ffffff'], 3); scene.remove(x.pet);
+    }
+  }
+  if (cnt.out) syncPets(me.plot, S.pets.filter(p => !fresh.has(p))); // слабые сразу уходят из загона
+  save(); ui.update(); SFX.coin();
+  const parts = []; if (cnt.pen) parts.push(`в загон: ${cnt.pen}`); if (cnt.inv) parts.push(`в инвентарь: ${cnt.inv}`); if (cnt.bag) parts.push(`в рюкзак: ${cnt.bag}`);
+  ui.toast(parts.join(' · '));
+  if (cnt.out) ui.toast(`Слабые питомцы из загона ушли в инвентарь: ${cnt.out}`);
+  if (flyers.length) { h.flyers = flyers; h.ft = 0; mode = 'toPen'; }
+  else { cleanupHatch(); mode = 'idle'; }
+}
 function cleanupHatch() {
   if (fly && fly.snd) SFX.flyEnd(fly.snd);
   if (egg) { scene.remove(egg); egg = null; }
+  if (fly && fly.ex) for (const x of fly.ex) scene.remove(x.e);
+  if (hatch && hatch.ex) for (const x of hatch.ex) { if (x.egg) scene.remove(x.egg); if (x.pet) scene.remove(x.pet); }
+  if (hatch && hatch.flyers) for (const f of hatch.flyers) scene.remove(f.pet);
   hatch = null; fly = null;
 }
 function updateHatch(dt) {
@@ -452,6 +586,12 @@ function updateHatch(dt) {
     const s = 1.25 * (mode === 'land' ? Math.min(1, 0.6 + h.t * 1.5) : 1);
     egg.scale.set(s * (1 + h.bounce * 0.12), s * (1 - h.bounce * 0.1), s * (1 + h.bounce * 0.12));
     egg.rotation.z = Math.sin(h.t * 30) * 0.12 * h.bounce;
+    for (const x of h.ex) { x.egg.scale.copy(egg.scale); x.egg.rotation.z = egg.rotation.z; }
+  }
+  for (const x of h.ex) if (x.halves) {
+    const top = x.halves.top; x.topV.y -= 14 * dt; top.position.addScaledVector(x.topV, dt); top.rotation.x += dt * 5;
+    if (top.position.y < -2) top.visible = false;
+    const bt = x.halves.bottom; if (h.t > 0.9) { const k = Math.max(0, 1 - (h.t - 0.9) * 2); bt.scale.setScalar(k); if (k <= 0) bt.visible = false; }
   }
   if (h.halves) {
     const top = h.halves.top; h.topV.y -= 14 * dt; top.position.addScaledVector(h.topV, dt); top.rotation.x += dt * 5;
@@ -470,6 +610,27 @@ function updateHatch(dt) {
     const s = pop * 1.45 * g * (1 + h.bounce * 0.15);
     h.pet.scale.set(s, s * (1 - h.bounce * 0.08), s);
     h.pet.position.y = h.pet.userData.hover * g + Math.sin(h.t * 3) * 0.05;
+    for (const x of h.ex) {
+      if (!x.pet) continue;
+      M.setReveal(x.pet, Math.min(1, h.revT));
+      if (x.growing) x.grow = Math.min(1, x.grow + dt * 1.6);
+      const gx = 1 + (x.sz - 1) * (1 - Math.pow(1 - x.grow, 3)); x.gNow = gx;
+      const sx = pop * 1.45 * gx * (1 + h.bounce * 0.15);
+      x.pet.scale.set(sx, sx * (1 - h.bounce * 0.08), sx);
+      x.pet.position.y = x.pet.userData.hover * gx + Math.sin(h.t * 3 + x.at.x) * 0.05;
+    }
+  }
+  if (mode === 'toPen' && h.flyers) { // 3 или 10 питомцев летят в загон по очереди
+    h.ft += dt / 1.1; let all = true;
+    for (const f of h.flyers) {
+      const u = Math.max(0, Math.min(1, h.ft - f.d)); if (u < 1) all = false;
+      if (!f.pet.parent) continue;
+      f.pet.position.lerpVectors(f.from, f.to, u); f.pet.position.y += Math.sin(u * Math.PI) * 6;
+      f.pet.scale.setScalar(f.sz * (1.45 - 0.45 * u)); f.pet.rotation.y += dt * 8;
+      if (u >= 1) { scene.remove(f.pet); burst(f.to, 12, ['#ffffff', '#fff36b'], 3); }
+    }
+    if (all) { cleanupHatch(); syncPets(me.plot, S.pets); mode = 'idle'; sendState(); SFX.coin(); }
+    return;
   }
   if (mode === 'toPen') {
     h.ft += dt / 1.1; const u = Math.min(1, h.ft);
@@ -635,12 +796,18 @@ function updateCamera(dt) {
     tp = tl.clone().add(new THREE.Vector3(Math.sin(cam.yaw) * 8, -2.6, Math.cos(cam.yaw) * 8)); if (tp.y < 1.2) tp.y = 1.2;
     k = fly.t < 0.25 ? Math.max(k, fly.t * 4) : 1;
   } else if (hatch && (mode === 'land' || mode === 'crack' || mode === 'reveal' || mode === 'result')) {
-    const zg = Math.max(1, hatch.gNow || 1);
-    tl = hatch.at.clone().add(new THREE.Vector3(0, (mode === 'result' ? 0.25 : 0.85) * zg, 0));
-    tp = hatch.at.clone().addScaledVector(hatch.camDir, 4.4 * (0.35 + 0.65 * zg)).add(new THREE.Vector3(0, 2.0 * (0.4 + 0.6 * zg), 0));
-    if (innerHeight > innerWidth) tp.addScaledVector(hatch.camDir, 1.6);
+    // 3 или 10 яиц: камера дальше и выше, смотрит в середину рядов
+    const ck = hatch.camK || 1, base = hatch.center || hatch.at;
+    let zg = Math.max(1, hatch.gNow || 1); if (hatch.ex) for (const x of hatch.ex) zg = Math.max(zg, Math.min(2.2, x.gNow || 1));
+    tl = base.clone().add(new THREE.Vector3(0, (mode === 'result' ? 0.25 : 0.85) * zg, 0));
+    tp = base.clone().addScaledVector(hatch.camDir, 4.4 * (0.35 + 0.65 * zg) * ck).add(new THREE.Vector3(0, 2.0 * (0.4 + 0.6 * zg) * (1 + (ck - 1) * 0.9), 0));
+    if (innerHeight > innerWidth) tp.addScaledVector(hatch.camDir, 1.6 * ck);
     // телефон боком: карточка справа, поэтому питомца показываем левее
-    if (mode === 'result' && innerHeight < 560 && innerWidth > innerHeight) {
+    if (mode === 'result' && ck > 1 && ui.resEl) { // 3 или 10 питомцев: карточка справа на любом экране — ряды в середине свободной части
+      const f = tl.clone().sub(tp).setY(0).normalize(), right = new THREE.Vector3(-f.z, 0, f.x);
+      const sh = 0.85 * (ui.resEl.offsetWidth + 12) / innerWidth * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * tp.distanceTo(tl);
+      tp.addScaledVector(right, sh); tl.addScaledVector(right, sh);
+    } else if (mode === 'result' && innerHeight < 560 && innerWidth > innerHeight) {
       const f = tl.clone().sub(tp).setY(0).normalize(), right = new THREE.Vector3(-f.z, 0, f.x);
       tp.addScaledVector(right, 1.4 * zg); tl.addScaledVector(right, 1.4 * zg);
     }
@@ -725,7 +892,7 @@ net.on = m => {
   } else if (m.t === 'P') {
     o.tx = +m.x || 0; o.tz = +m.z || 0; o.ty = Math.max(0, Math.min(5, +m.y || 0)); o.ry = +m.r || 0; o.a = m.a | 0;
   } else if (m.t === 'T' && o.obj) {
-    otherThrow(o, +m.h || 1, m.tr);
+    otherThrow(o, +m.h || 1, m.tr, clampInt(m.c, 1, 10));
   } else if (m.t === 'H' && o.st) {
     const p = { b: clampInt(m.b, 0, D.BIOMES.length - 1), i: clampInt(m.i, -1, D.PETS_PER_EGG - 1), r: clampInt(m.r, 0, 4) };
     ui.toast(`${o.st.n} получил: ${D.petName(p)}!`, null, D.RARITY[p.r].color);
@@ -827,9 +994,14 @@ function updateTrade() {
 }
 function removeOther(id) { const o = others.get(id); if (!o) return; if (o.obj) scene.remove(o.obj); others.delete(id); }
 const otherEggs = [];
-function otherThrow(o, h, tr) {
+function otherThrow(o, h, tr, c = 1) {
   const e = M.makeEgg(D.biomeAt(h)); e.scale.setScalar(0.6); e.position.copy(o.obj.position).add(new THREE.Vector3(0, 2.2, 0)); scene.add(e);
   otherEggs.push({ e, t: 0, tr });
+  for (let k = 1; k < c; k++) { // бросил 3 или 10 яиц
+    const x = M.eggTwin(e), a = k / (c - 1) * Math.PI * 2; x.scale.setScalar(0.6);
+    x.position.copy(e.position).add(new THREE.Vector3(Math.cos(a) * 1.1, -0.4 - Math.random() * 0.8, Math.sin(a) * 1.1)); scene.add(x);
+    otherEggs.push({ e: x, t: 0 });
+  }
   if (h > 50) ui.toast(`${o.st ? o.st.n : 'Игрок'} бросил яйцо на ${D.fmtH(h)}!`);
 }
 function updateOthers(dt) {
@@ -1063,7 +1235,7 @@ const G = {
   },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
+  startCharge, releaseCharge, hatchTap, eggCount, eggOwned, setEggN, buyMulti, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
 // глобальные вайпы (огонь и снег) и колесо фортуны

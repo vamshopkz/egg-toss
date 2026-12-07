@@ -1,8 +1,8 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.10.1';
-import { spiritParts } from './spirits.js?v=1.10.1';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.11.0';
+import { spiritParts } from './spirits.js?v=1.11.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -967,6 +967,13 @@ export function makeEgg(b) {
   const mesh = new THREE.Mesh(EGG_GEO.full, mat); mesh.castShadow = true;
   const g = new THREE.Group(); g.add(mesh);
   g.userData = { mesh, mat, tex, b };
+  return g;
+}
+// ещё одно яйцо с тем же видом (для броска 3 и 10 яиц): общий материал — меняет цвет и трескается вместе с главным
+export function eggTwin(egg) {
+  const u = egg.userData, mesh = new THREE.Mesh(u.mesh.geometry, u.mat); mesh.castShadow = true;
+  const g = new THREE.Group(); g.add(mesh);
+  g.userData = { mesh, mat: u.mat, tex: u.tex, b: u.b, twin: true };
   return g;
 }
 export function setEggBiome(egg, b) {
