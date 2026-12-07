@@ -1,8 +1,8 @@
 // Мир: небо, земля, закрытая зона с загонами, ларёк, деревья, облака.
 import * as THREE from 'three';
-import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.10.0';
-import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.10.0';
-import { fxify, dress, decorate, edgePoints, textures, createAtmos, defaultTheme } from './worldfx.js?v=1.10.0';
+import { Parts, buildFence, penFloor, buildTreadmill, makeSign, setSign, makeStall, makeBoard } from './models.js?v=1.10.1';
+import { penHalf, PLOTS, PEN_MAX } from './data.js?v=1.10.1';
+import { fxify, dress, decorate, edgePoints, textures, createAtmos, defaultTheme } from './worldfx.js?v=1.10.1';
 
 export const ZONE = { x: 62, z: 46, gate: 6 };
 // посередине карты — таблица рекордов, по бокам — ларьки; справа за ларьком продажи — автомат слияния,

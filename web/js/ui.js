@@ -1,10 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.10.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.10.0';
-import { trailPreview } from './trails.js?v=1.10.0';
-import { SFX } from './sfx.js?v=1.10.0';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.10.0';
-import { openBook } from './book.js?v=1.10.0';
+import * as D from './data.js?v=1.10.1';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.10.1';
+import { trailPreview } from './trails.js?v=1.10.1';
+import { SFX } from './sfx.js?v=1.10.1';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.10.1';
+import { openBook } from './book.js?v=1.10.1';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -61,16 +61,16 @@ export class UI {
     // книга питомцев: все питомцы каждого яйца в 4 видах с названиями
     const bBook = el('button', 'btn brown rbtn' + (G.S.bookSeen ? '' : ' can'), IC.book); bBook.title = 'Книга питомцев'; bBook.onclick = () => { SFX.click(); openBook(this); };
     this.bookBtn = bBook;
-    this.tr.append(bBook, bSrv, bPets, bSet);
+    // прокачка — наверху рядом с книгой, стрелочка вверх («!» — когда хватает денег)
+    this.upg = el('button', 'btn rbtn upgbtn', IC.up); this.upg.title = 'Прокачка';
+    this.upg.onclick = () => { SFX.click(); this.openUpgrades(); };
+    this.tr.append(this.upg, bBook, bSrv, bPets, bSet);
     // подарки за дни и за время теперь открываются на «Горе подарков» (слева за ларьком следов), кнопок на экране нет
     this.setBtn = bSet;
     G.net.onServers = () => { const f = document.querySelector('.addsrv .set-row'); if (this.srvList && (!f || f.style.display === 'none')) this.srvList(); };
-    // прыжок — справа, над прокачкой
+    // прыжок — справа внизу
     this.jumpBtn = el('button', 'btn blue jumpbtn', '<svg class="ic" viewBox="0 0 32 32"><path d="M6 18l10-10 10 10" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 26l7-7 7 7" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/></svg><span>Прыжок</span>');
     this.jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); G.jump(); });
-    // прокачка — справа внизу, стрелочка вверх
-    this.upg = el('button', 'btn upg', IC.up + '<span class="dot">!</span>'); this.upg.title = 'Прокачка';
-    this.upg.onclick = () => { SFX.click(); this.openUpgrades(); };
     // бросок
     this.bar = el('div', 'dock');
     this.slots = el('div', 'slots'); this.slotEls = [];
@@ -107,7 +107,7 @@ export class UI {
     this.tbtn.onclick = () => { if (this.tfn) this.tfn(); };
     this.askEl = el('div', 'ask');
     app.append(this.tbtn, this.askEl);
-    app.append(this.tl, this.top, this.tr, this.upg, this.jumpBtn, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
+    app.append(this.tl, this.top, this.tr, this.jumpBtn, this.bar, this.slotMenu, this.afkBtnEl, this.afkEl, this.meterEl, this.ctxBtn, this.joyEl, this.joyHint, this.toasts, this.hintEl, this.altEl, this.rot);
     this.lastRefresh = 0;
   }
   isOpen() { return !!this.sheet || !!this.resEl || !!this.accEl; }
@@ -143,7 +143,6 @@ export class UI {
       this.slotMenu.classList.remove('on');
     }
     this.joyHint.style.visibility = busy ? 'hidden' : '';
-    this.upg.style.display = busy ? 'none' : '';
     // сервер
     const k = G.net.server;
     if (k === null || k === undefined) { this.srv.className = 'srv'; this.srv.lastChild.textContent = 'Игра без сервера'; }

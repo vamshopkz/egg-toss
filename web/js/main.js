@@ -1,14 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.10.0';
-import * as M from './models.js?v=1.10.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.10.0';
-import { Particles, EggTrail } from './trails.js?v=1.10.0';
-import { Net, cleanName } from './net.js?v=1.10.0';
-import { UI } from './ui.js?v=1.10.0';
-import { SFX } from './sfx.js?v=1.10.0';
-import { tickFx } from './worldfx.js?v=1.10.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.10.0';
+import * as D from './data.js?v=1.10.1';
+import * as M from './models.js?v=1.10.1';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.10.1';
+import { Particles, EggTrail } from './trails.js?v=1.10.1';
+import { Net, cleanName } from './net.js?v=1.10.1';
+import { UI } from './ui.js?v=1.10.1';
+import { SFX } from './sfx.js?v=1.10.1';
+import { tickFx } from './worldfx.js?v=1.10.1';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.10.1';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
