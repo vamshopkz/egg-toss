@@ -662,3 +662,60 @@ button { font-family: inherit; cursor: pointer; }
   .esel .eic { width: 24px; height: 24px; }
   .esel small { font-size: 10px; }
 }
+
+/* ---------- окна с кнопок сверху справа (книга, прокачка, серверы, питомцы, настройки) ----------
+   панель справа на четверть экрана под кнопками (игру видно, кнопки сверху работают), кнопка «на весь экран» */
+.sheet-bg.side, .bk-bg.side { --pt: calc(78px + var(--safe-t)); background: transparent; justify-content: flex-end; align-items: stretch; padding: var(--pt) calc(10px + var(--safe-r)) calc(10px + var(--safe-b)) 10px; animation: none; }
+.sheet-bg.side .sheet, .bk-bg.side .bk { width: max(25vw, 300px); max-width: 62vw; height: 100%; max-height: none; animation: sideIn .22s ease-out; }
+.sheet-bg.side.full, .bk-bg.side.full { --pt: calc(10px + var(--safe-t)); background: var(--shade); justify-content: center; padding-left: calc(10px + var(--safe-l)); }
+.sheet-bg.side.full .sheet, .bk-bg.side.full .bk { width: 100%; max-width: none; animation: none; }
+@keyframes sideIn { from { transform: translateX(50px); opacity: 0 } }
+body.side-open .hud-tr { z-index: 21; }
+.sheet-h .x.fs .ic { width: 24px; height: 24px; }
+.bk-fs svg { width: 24px; height: 24px; }
+@media (min-width: 641px) and (max-width: 900px) { .sheet-bg.side, .bk-bg.side { --pt: calc(68px + var(--safe-t)); } }
+@media (min-width: 641px) and (max-width: 760px) { .sheet-bg.side, .bk-bg.side { --pt: calc(64px + var(--safe-t)); } }
+@media (max-width: 640px) { .sheet-bg.side, .bk-bg.side { --pt: calc(70px + var(--safe-t)); } }
+/* узкая панель: всё в один столбик, мельче */
+.side:not(.full) .sheet-h { font-size: 19px; padding: 8px 8px 8px 14px; gap: 6px; }
+.side:not(.full) .sheet-h .x { width: 38px; height: 38px; border-radius: 12px; flex: none; }
+.side:not(.full) .sheet-b { padding: 10px; }
+.side:not(.full) .tabs { flex-wrap: wrap; gap: 5px; padding: 8px 10px 0; }
+.side:not(.full) .tab { flex: 1 1 40%; font-size: 13px; padding: 6px 4px; border-radius: 12px; }
+.side:not(.full) .ucard { grid-template-columns: 1fr; gap: 6px; padding: 10px; }
+.side:not(.full) .ucard .pics { flex-direction: row; justify-content: center; }
+.side:not(.full) .ucard .pics img { width: 96px; height: 72px; }
+.side:not(.full) .ucard .pics .arr { transform: rotate(-90deg); }
+.side:not(.full) .ucard h3 { font-size: 19px; }
+.side:not(.full) .ucard .row { font-size: 14px; }
+.side:not(.full) .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.side:not(.full) .srvrow { flex-wrap: wrap; gap: 6px; }
+.side:not(.full) .info { font-size: 13px; }
+/* книга в узкой панели */
+.bk-bg.side:not(.full) .bk { padding: 4px 8px 10px 6px; border-radius: 18px; }
+.bk-bg.side:not(.full) .bk-top { min-height: 40px; gap: 5px; padding-bottom: 4px; }
+.bk-bg.side:not(.full) .bk-tb { height: 36px; padding: 0 8px; }
+.bk-bg.side:not(.full) .bk-tb span { display: none; }
+.bk-bg.side:not(.full) .bk-ttl b { font-size: 16px; }
+.bk-bg.side:not(.full) .bk-ttl span { font-size: 11px; }
+.bk-bg.side:not(.full) .bk-x { width: 36px; height: 36px; border-radius: 12px; border-width: 2.5px; }
+.bk-bg.side:not(.full) .bk-x svg { width: 18px; height: 18px; }
+.bk-bg.side:not(.full) .bk-stage { margin: 0; }
+.bk-bg.side:not(.full) .bk-scroll { padding: 8px 10px 14px 10px; }
+.bk-bg.side:not(.full) .bk-arr { top: auto; bottom: 6px; margin-top: 0; width: 40px; height: 40px; border-width: 2.5px; opacity: .92; }
+.bk-bg.side:not(.full) .bk-arr svg { width: 20px; height: 20px; }
+.bk-bg.side:not(.full) .bk-arr.l { left: 4px; } .bk-bg.side:not(.full) .bk-arr.r { right: 4px; }
+.bk-bg.side:not(.full) .bk-head { flex-wrap: wrap; gap: 8px; padding: 6px 10px; }
+.bk-bg.side:not(.full) .bk-head canvas { width: 40px; height: 52px; }
+.bk-bg.side:not(.full) .bk-head .hn { font-size: 19px; }
+.bk-bg.side:not(.full) .bk-head .hs { font-size: 12px; }
+.bk-bg.side:not(.full) .bk-sec .st { font-size: 17px; }
+.bk-bg.side:not(.full) .bk-sec .st span { font-size: 12px; }
+.bk-bg.side:not(.full) .bk-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.bk-bg.side:not(.full) .bk-card .nm { font-size: 10.5px; }
+.bk-bg.side:not(.full) .bk-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bk-bg.side:not(.full) .bk-eggs { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.bk-bg.side:not(.full) .bk-admin .ap { width: 120px; height: 120px; }
+.bk-bg.side:not(.full) .bk-h2 { font-size: 18px; } .bk-bg.side:not(.full) .bk-cv-t { font-size: 28px; }
+/* пока панель открыта, надписи-подсказки показываем посередине свободной части экрана */
+body.side-open .toasts { left: calc((100vw - max(25vw, 300px) - 20px) / 2); width: calc(100vw - max(25vw, 300px) - 40px); }

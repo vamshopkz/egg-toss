@@ -1,10 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.11.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.11.0';
-import { trailPreview } from './trails.js?v=1.11.0';
-import { SFX } from './sfx.js?v=1.11.0';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.11.0';
-import { openBook } from './book.js?v=1.11.0';
+import * as D from './data.js?v=1.12.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.12.0';
+import { trailPreview } from './trails.js?v=1.12.0';
+import { SFX } from './sfx.js?v=1.12.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.12.0';
+import { openBook } from './book.js?v=1.12.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -36,6 +36,16 @@ export const IC = {
 // значок яиц для выбора «сколько бросать»: 1, 3 или 10 (горкой)
 const EGG_AT = { 1: [[16, 16.5, 1.25]], 3: [[9, 20, 0.85], [23, 20, 0.85], [16, 13, 0.95]], 10: [[5, 25, 0.52], [12.3, 25, 0.52], [19.7, 25, 0.52], [27, 25, 0.52], [8.7, 18, 0.52], [16, 18, 0.52], [23.3, 18, 0.52], [12.3, 11, 0.52], [19.7, 11, 0.52], [16, 4.5, 0.52]] };
 const eggsIcon = n => '<svg class="eic" viewBox="0 0 32 32">' + EGG_AT[n].map(([x, y, k]) => `<ellipse cx="${x}" cy="${y}" rx="${5.6 * k}" ry="${7.2 * k}" fill="#fff6dc" stroke="#c98a3a" stroke-width="${1.6 * k + 0.4}"/><ellipse cx="${x - 1.6 * k}" cy="${y - 2.6 * k}" rx="${1.5 * k}" ry="${2.2 * k}" fill="#fff"/>`).join('') + '</svg>';
+// окна с кнопок сверху справа: «на весь экран» и «уменьшить до четверти экрана справа»
+const FULL_IC = '<svg class="ic" viewBox="0 0 24 24"><path d="M3.5 9V3.5H9M20.5 9V3.5H15M3.5 15v5.5H9M20.5 15v5.5H15" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SIDE_IC = '<svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3" stroke="currentColor" stroke-width="2.6" fill="none"/><rect x="14.5" y="5.3" width="5.7" height="13.4" rx="1.6" fill="currentColor"/></svg>';
+export function panelFullBtn(ui, bg, cls) {
+  const S = ui.G.S, b = el('button', cls);
+  const draw = () => { const f = !!S.panelFull; b.innerHTML = f ? SIDE_IC : FULL_IC; b.title = f ? 'Уменьшить до четверти экрана' : 'На весь экран'; bg.classList.toggle('full', f); ui.sideCls(); };
+  b.onclick = () => { SFX.click(); S.panelFull = !S.panelFull; ui.G.save(); draw(); };
+  draw();
+  return b;
+}
 const LOCK = '<svg viewBox="0 0 16 16"><rect x="2.5" y="7" width="11" height="8" rx="2" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -59,15 +69,17 @@ export class UI {
     this.wipe = el('div', 'wipe'); document.body.append(this.wipe);
     this.wipe.onclick = () => { if (this.wipe.classList.contains('click')) { SFX.click(); this.openServers(); } };
     this.tr = el('div', 'hud hud-tr');
-    const bPets = el('button', 'btn orange rbtn', IC.face); bPets.title = 'Мои питомцы'; bPets.onclick = () => { SFX.click(); this.openPets(); };
-    const bSet = el('button', 'btn gray rbtn', IC.gear); bSet.title = 'Настройки'; bSet.onclick = () => { SFX.click(); this.openSettings(); };
-    const bSrv = el('button', 'btn blue rbtn', IC.right); bSrv.title = 'Серверы'; bSrv.onclick = () => { SFX.click(); this.openServers(); };
+    // окна с этих кнопок открываются панелью справа; нажал ту же кнопку ещё раз — панель закрылась
+    const tog = (key, fn) => () => { SFX.click(); if (this.sheet && this.sheetKey === key) { this.close(); return; } fn(); };
+    const bPets = el('button', 'btn orange rbtn', IC.face); bPets.title = 'Мои питомцы'; bPets.onclick = tog('pets', () => this.openPets());
+    const bSet = el('button', 'btn gray rbtn', IC.gear); bSet.title = 'Настройки'; bSet.onclick = tog('set', () => this.openSettings());
+    const bSrv = el('button', 'btn blue rbtn', IC.right); bSrv.title = 'Серверы'; bSrv.onclick = tog('srv', () => this.openServers());
     // книга питомцев: все питомцы каждого яйца в 4 видах с названиями
-    const bBook = el('button', 'btn brown rbtn' + (G.S.bookSeen ? '' : ' can'), IC.book); bBook.title = 'Книга питомцев'; bBook.onclick = () => { SFX.click(); openBook(this); };
+    const bBook = el('button', 'btn brown rbtn' + (G.S.bookSeen ? '' : ' can'), IC.book); bBook.title = 'Книга питомцев'; bBook.onclick = tog('book', () => openBook(this));
     this.bookBtn = bBook;
     // прокачка — наверху рядом с книгой, стрелочка вверх («!» — когда хватает денег)
     this.upg = el('button', 'btn rbtn upgbtn', IC.up); this.upg.title = 'Прокачка';
-    this.upg.onclick = () => { SFX.click(); this.openUpgrades(); };
+    this.upg.onclick = tog('upg', () => this.openUpgrades());
     this.tr.append(this.upg, bBook, bSrv, bPets, bSet);
     // подарки за дни и за время теперь открываются на «Горе подарков» (слева за ларьком следов), кнопок на экране нет
     this.setBtn = bSet;
@@ -372,22 +384,27 @@ export class UI {
   // ---------- окна ----------
   open(title, cls, body, tabs) {
     this.close();
-    const bg = el('div', 'sheet-bg'), sh = el('div', 'sheet');
+    const side = this.sideNext; this.sideNext = null; // прокачка, питомцы, серверы, настройки — панелью справа
+    const bg = el('div', 'sheet-bg' + (side ? ' side' : '')), sh = el('div', 'sheet');
     const h = el('div', 'sheet-h ' + (cls || ''), `<div class="t">${esc(title)}</div>`);
-    const x = el('button', 'x', IC.x); x.onclick = () => { SFX.click(); this.close(); }; h.append(x);
+    if (side) h.append(panelFullBtn(this, bg, 'x fs'));
+    const x = el('button', 'x', IC.x); x.title = 'Закрыть'; x.onclick = () => { SFX.click(); this.close(); }; h.append(x);
     sh.append(h);
     if (tabs) sh.append(tabs);
     const b = el('div', 'sheet-b'); sh.append(b);
     bg.append(sh); bg.addEventListener('pointerdown', e => { if (e.target === bg) this.close(); });
     document.body.append(bg);
-    this.sheet = bg; this.body = b; this.refreshers = [];
+    this.sheet = bg; this.body = b; this.refreshers = []; this.sheetKey = side || null; this.sideCls();
     if (body) body(b);
     return b;
   }
-  close() { if (this.sheet) { this.sheet.remove(); this.sheet = null; this.refreshers = []; } }
+  close() { if (this.sheet) { this.sheet.remove(); this.sheet = null; this.refreshers = []; } this.sheetKey = null; this.sideCls(); }
+  // панель на четверть экрана: кнопки сверху справа остаются видны и нажимаются
+  sideCls() { const s = this.sheet; document.body.classList.toggle('side-open', !!s && s.classList.contains('side') && !s.classList.contains('full')); }
 
   openUpgrades() {
     const G = this.G, S = G.S;
+    this.sideNext = 'upg';
     this.open('Прокачка', 'orange', b => {
       const fill = () => {
         b.innerHTML = ''; this.refreshers = [];
@@ -431,6 +448,7 @@ export class UI {
 
   openPets(tab = 'pen', egg = -1) {
     const G = this.G, S = G.S;
+    this.sideNext = 'pets';
     const tabs = el('div', 'tabs');
     const t1 = el('button', 'tab'), t3 = el('button', 'tab'), t4 = el('button', 'tab'), t2 = el('button', 'tab'), t5 = el('button', 'tab');
     tabs.append(t1, t3, t4, t2, t5);
@@ -835,6 +853,7 @@ export class UI {
   // ---------- серверы ----------
   openServers() {
     const G = this.G, S = G.S, net = G.net;
+    this.sideNext = 'srv';
     this.open('Серверы', 'blue', b => {
       b.append(el('div', 'info', 'Питомцы, деньги и прокачка одинаковые на любом сервере. На одном сервере до 6 игроков — у каждого свой загон в закрытой зоне.'));
       const list = el('div'); b.append(list);
@@ -1048,6 +1067,7 @@ export class UI {
 
   openSettings() {
     const G = this.G, S = G.S;
+    this.sideNext = 'set';
     this.open('Настройки', 'purple', b => {
       const fill = () => {
         b.innerHTML = '';

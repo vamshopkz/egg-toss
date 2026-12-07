@@ -3,7 +3,7 @@
 // Высота зависит только от времени вайпа, поэтому у всех игроков на сервере сугробы одинаковые.
 // После 18:30 снег тает и к закрытию сервера (18:40) исчезает.
 import * as THREE from 'three';
-import { ZONE, PLOT_POS, ARC } from './world.js?v=1.11.0';
+import { ZONE, PLOT_POS, ARC } from './world.js?v=1.12.0';
 
 const STEP = 0.8;            // шаг сетки снега, м
 const LAYER = 0.1;           // тонкий слой к концу вайпа, м

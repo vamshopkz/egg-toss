@@ -4,11 +4,11 @@
 // в 18:40 серверы закрываются. На обычных серверах вайпа нет.
 // Прогресс НЕ стирается: меняется только вид мира, питомцы остаются такими же.
 import * as THREE from 'three';
-import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.11.0';
-import { setSkyTheme } from './world.js?v=1.11.0';
-import { textSprite, RB } from './models.js?v=1.11.0';
-import { SFX } from './sfx.js?v=1.11.0';
-import { createSnowCover } from './snow.js?v=1.11.0';
+import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.12.0';
+import { setSkyTheme } from './world.js?v=1.12.0';
+import { textSprite, RB } from './models.js?v=1.12.0';
+import { SFX } from './sfx.js?v=1.12.0';
+import { createSnowCover } from './snow.js?v=1.12.0';
 
 // ---------- расписание (время Алматы, UTC+5) ----------
 export const WIPE_SERVERS = [{ key: 'w-lava', kind: 1, name: 'Лавовый сервер' }, { key: 'w-snow', kind: 2, name: 'Снежный сервер' }];

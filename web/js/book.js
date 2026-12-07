@@ -2,9 +2,10 @@
 // На странице все 42 питомца яйца в 4 видах — обычные, изумрудные, золотые, алмазные — и под каждым название.
 // Картинки питомцев заранее нарисованы в book/e<яйцо>.webp (tools/book.sh). Если питомцы поменялись,
 // а картинки ещё старые — такое яйцо рисуется прямо в игре.
-import * as D from './data.js?v=1.11.0';
-import { SFX } from './sfx.js?v=1.11.0';
-import { petThumb, eggIcon } from './thumbs.js?v=1.11.0';
+import * as D from './data.js?v=1.12.0';
+import { SFX } from './sfx.js?v=1.12.0';
+import { petThumb, eggIcon } from './thumbs.js?v=1.12.0';
+import { panelFullBtn } from './ui.js?v=1.12.0';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,19 +45,19 @@ export function openBook(ui) {
   ui.close();
   const pages = [-1, ...D.BIOME_ORDER]; // 0 — обложка, дальше яйца по высоте
   let cur = 1, busy = null, list = null;
-  const bg = el('div', 'bk-bg'), book = el('div', 'bk');
+  const bg = el('div', 'bk-bg side'), book = el('div', 'bk'); // панелью справа на четверть экрана (или на весь экран)
   const top = el('div', 'bk-top');
   const ttl = el('div', 'bk-ttl');
   const bList = el('button', 'bk-tb', LIST + '<span>Оглавление</span>'); bList.title = 'Оглавление';
   const bX = el('button', 'bk-x', X); bX.title = 'Закрыть';
-  top.append(bList, ttl, bX);
+  top.append(bList, ttl, panelFullBtn(ui, bg, 'bk-x bk-fs'), bX);
   const stage = el('div', 'bk-stage');
   const prev = el('button', 'bk-arr l', ARR_L), next = el('button', 'bk-arr r', ARR_R);
   prev.title = 'Назад'; next.title = 'Дальше';
   book.append(top, stage, prev, next);
   bg.append(book);
   document.body.append(bg);
-  ui.sheet = bg; ui.refreshers = [];
+  ui.sheet = bg; ui.refreshers = []; ui.sheetKey = 'book'; ui.sideCls();
   if (!S.bookSeen) { S.bookSeen = 1; G.save(); if (ui.bookBtn) ui.bookBtn.classList.remove('can'); }
 
   const close = () => { SFX.click(); ui.close(); };
