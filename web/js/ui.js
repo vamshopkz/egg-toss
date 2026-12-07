@@ -1,10 +1,10 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.9.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.9.0';
-import { trailPreview } from './trails.js?v=1.9.0';
-import { SFX } from './sfx.js?v=1.9.0';
-import { PRIZES, drawWheelFace } from './event.js?v=1.9.0';
-import { openBook } from './book.js?v=1.9.0';
+import * as D from './data.js?v=1.10.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.10.0';
+import { trailPreview } from './trails.js?v=1.10.0';
+import { SFX } from './sfx.js?v=1.10.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.10.0';
+import { openBook } from './book.js?v=1.10.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -53,6 +53,7 @@ export class UI {
     this.top.append(this.srv);
     // полоска вайпа: «Огненный вайп через 12:34» / «Снежный вайп · ещё 41:12»
     this.wipe = el('div', 'wipe'); document.body.append(this.wipe);
+    this.wipe.onclick = () => { if (this.wipe.classList.contains('click')) { SFX.click(); this.openServers(); } };
     this.tr = el('div', 'hud hud-tr');
     const bPets = el('button', 'btn orange rbtn', IC.face); bPets.title = 'Мои питомцы'; bPets.onclick = () => { SFX.click(); this.openPets(); };
     const bSet = el('button', 'btn gray rbtn', IC.gear); bSet.title = 'Настройки'; bSet.onclick = () => { SFX.click(); this.openSettings(); };
@@ -592,7 +593,7 @@ export class UI {
   // ---------- вайп ----------
   wipeStatus(st) {
     if (!st) { this.wipe.className = 'wipe'; return; }
-    const cls = 'wipe on ' + (st.kind ? 'k' + st.kind : 'soon' + st.nk);
+    const cls = 'wipe on ' + (st.kind ? 'k' + st.kind : 'soon' + st.nk) + (st.click ? ' click' : '');
     if (this.wipe.className !== cls) this.wipe.className = cls;
     if (this.wipe.textContent !== st.text) this.wipe.textContent = st.text;
   }
@@ -791,6 +792,18 @@ export class UI {
       const draw = () => {
         if (!list.isConnected) { this.srvList = null; return; }
         list.innerHTML = '';
+        // вайп-серверы: каждый день с 17:20 до 18:40, вайп на них 17:30–18:30
+        const now = Date.now(), d = wipeDay(now), mm = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+        list.append(el('div', 'h4', 'Вайп-серверы'));
+        const lw = el('div', 'srvlist');
+        if (wipeOpen(now)) {
+          for (const w of WIPE_SERVERS) {
+            const sub = now < d.start ? `В 17:30 всё рухнет и станет ${w.kind === 1 ? 'магмой' : 'льдом'} · через ${mm(d.start - now)}` : now < d.end ? `Идёт ${WIPE_NAME[w.kind].toLowerCase()}! Ещё ${mm(d.end - now)}` : `Вайп закончился · закроется через ${mm(d.close - now)}`;
+            const r = row(w.key, w.name, sub); r.classList.add('wsrv', 'w' + w.kind);
+            lw.append(r);
+          }
+        } else lw.append(el('div', 'info', 'Каждый день в 17:20 здесь появляются два сервера — Лавовый и Снежный. В 17:30 на них начинается вайп: всё рушится и становится магмой или льдом, а на снежном идёт снег и растут сугробы. В 18:30 вайп заканчивается, в 18:40 серверы закрываются.'));
+        list.append(lw);
         list.append(el('div', 'h4', 'Обычные серверы'));
         const l1 = el('div', 'srvlist');
         D.SERVERS.forEach((name, k) => l1.append(row(k, name, 'Пока никого')));

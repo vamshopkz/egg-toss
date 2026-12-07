@@ -1,29 +1,39 @@
-// Глобальные вайпы: огненный (магма) и снежный (лёд), колесо фортуны с неба.
+// Вайпы: лавовый (магма) и снежный (лёд), колесо фортуны с неба.
+// Каждый день в 17:20 (время Алматы) открываются два вайп-сервера — «Лавовый» и «Снежный».
+// В 17:30 на них начинается вайп: всё рушится в землю и вырастает магмой или льдом; в 18:30 вайп кончается,
+// в 18:40 серверы закрываются. На обычных серверах вайпа нет.
 // Прогресс НЕ стирается: меняется только вид мира, питомцы остаются такими же.
 import * as THREE from 'three';
-import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.9.0';
-import { setSkyTheme } from './world.js?v=1.9.0';
-import { textSprite, RB } from './models.js?v=1.9.0';
-import { SFX } from './sfx.js?v=1.9.0';
+import { setObjTheme, setDefaultTheme, textures } from './worldfx.js?v=1.10.0';
+import { setSkyTheme } from './world.js?v=1.10.0';
+import { textSprite, RB } from './models.js?v=1.10.0';
+import { SFX } from './sfx.js?v=1.10.0';
+import { createSnowCover } from './snow.js?v=1.10.0';
 
 // ---------- расписание (время Алматы, UTC+5) ----------
-// 7–17 декабря каждый день и 27 декабря: 17:30–18:30 огненный, 18:30–19:30 снежный
-const DAYS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 27];
-export const WIPES = DAYS.flatMap(d => [
-  { kind: 1, start: Date.UTC(2026, 11, d, 12, 30), end: Date.UTC(2026, 11, d, 13, 30) },
-  { kind: 2, start: Date.UTC(2026, 11, d, 13, 30), end: Date.UTC(2026, 11, d, 14, 30) },
-]);
-export const WIPE_NAME = { 1: 'Огненный вайп', 2: 'Снежный вайп' };
-// проверка без ожидания: ?wipe=demo (через 6 с огонь на 80 с, потом снег на 80 с), ?wipe=fire / ?wipe=snow — сразу, ?wipe=off — без вайпа
+export const WIPE_SERVERS = [{ key: 'w-lava', kind: 1, name: 'Лавовый сервер' }, { key: 'w-snow', kind: 2, name: 'Снежный сервер' }];
+export const WIPE_NAME = { 1: 'Лавовый вайп', 2: 'Снежный вайп' };
+const MIN = 60000, ALMATY = 5 * 3600e3, DAY = 864e5;
+// проверка без ожидания:
+//   ?wipe=demo&k=1|2&wlen=80 — вайп-серверы открыты сейчас, вайп через 20 с на wlen секунд, закрытие ещё через 40 с
+//   ?wipe=fire / ?wipe=snow (&wago=минут) — вайп идёт уже wago минут; ?wipe=off — вайп-серверов нет
+// в проверке считаем, что ты стоишь на вайп-сервере нужного вида (даже если играешь один)
 const Q = new URLSearchParams(location.search);
 let TEST = null;
-if (Q.get('wipe') === 'demo') { const t = Date.now() + 6000, L = (+Q.get('wlen') || 80) * 1000; TEST = [{ kind: 1, start: t, end: t + L }, { kind: 2, start: t + L, end: t + 2 * L }]; }
-else if (Q.get('wipe') === 'fire') TEST = [{ kind: 1, start: Date.now() - 1000, end: Date.now() + 3600e3 }];
-else if (Q.get('wipe') === 'snow') TEST = [{ kind: 2, start: Date.now() - 1000, end: Date.now() + 3600e3 }];
-else if (Q.get('wipe') === 'off') TEST = []; // проверка без вайпа
-const LIST = () => TEST || WIPES;
-export function wipeNow(t = Date.now()) { return LIST().find(w => t >= w.start && t < w.end) || null; }
-export function wipeNext(t = Date.now()) { return LIST().filter(w => w.start > t).sort((a, b) => a.start - b.start)[0] || null; }
+if (Q.get('wipe') === 'demo') { const t = Date.now(), L = (+Q.get('wlen') || 80) * 1000; TEST = { open: t, start: t + 20000, end: t + 20000 + L, close: t + 60000 + L }; }
+else if (Q.get('wipe') === 'fire' || Q.get('wipe') === 'snow') { const st = Date.now() - 1000 - (+Q.get('wago') || 0) * MIN; TEST = { open: st - 10 * MIN, start: st, end: st + 60 * MIN, close: st + 70 * MIN }; }
+else if (Q.get('wipe') === 'off') TEST = { open: 0, start: 0, end: 0, close: 0 };
+const FORCE = Q.get('wipe') === 'fire' ? 1 : Q.get('wipe') === 'snow' ? 2 : Q.get('wipe') === 'demo' ? (Q.get('k') === '0' ? 0 : +Q.get('k') === 2 ? 2 : 1) : 0; // k=0 — не притворяться, а зайти на вайп-сервер по-настоящему
+// окна на сегодня (если 18:40 уже прошло — на завтра)
+export function wipeDay(now = Date.now()) {
+  if (TEST) return TEST;
+  const a = new Date(now + ALMATY), base = Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()) - ALMATY;
+  const at = (k, h, m) => base + k * DAY + (h * 60 + m) * MIN;
+  const d = k => ({ open: at(k, 17, 20), start: at(k, 17, 30), end: at(k, 18, 30), close: at(k, 18, 40) });
+  const t = d(0); return now < t.close ? t : d(1);
+}
+export const wipeOpen = (now = Date.now()) => { const d = wipeDay(now); return now >= d.open && now < d.close; };
+export const wipeKindOf = key => (WIPE_SERVERS.find(w => w.key === key) || {}).kind || 0;
 
 // ---------- колесо фортуны: бесплатно, раз в 5 минут ----------
 export const WHEEL_CD = 5 * 60 * 1000;
@@ -102,7 +112,14 @@ function makeWheel() {
 // ctx: { W, scene, burst(pos, n, colors, sp), toast(text, big, color), camera }
 export function createEvents(ctx) {
   const { W, scene } = ctx;
-  const E = { theme: 0, shake: 0, wheel: null, wheelState: 'none', spin: null, active: null, banner: null };
+  const E = { theme: 0, shake: 0, wheel: null, wheelState: 'none', spin: null, active: null, banner: null, srv: 0 };
+  // сугробы на снежном сервере: растут весь вайп, после 18:30 тают
+  const snow = createSnowCover(scene);
+  E.snow = snow;
+  // на каком вайп-сервере стоим (0 — на обычном); при переходе мир меняется сразу, без анимации
+  E.setServer = kind => { kind = kind | 0; if (kind !== E.srv) { E.srv = kind; E.jump = true; } };
+  // высота снега под ногами (чтобы ходить по сугробам)
+  E.groundAt = (x, z) => snow.heightAt(x, z);
   const LIGHT = {
     0: { hemi: ['#e8f6ff', '#6a9a4a'], sun: '#fff4e0', cloud: '#ffffff', cloudE: '#ffffff' },
     1: { hemi: ['#ffb48a', '#5a1a08'], sun: '#ffb070', cloud: '#5a4848', cloudE: '#ff5a1a' },
@@ -156,7 +173,7 @@ export function createEvents(ctx) {
     }
     const from = E.theme; E.theme = th;
     seq = { t: 0, th, from, did: {} };
-    ctx.toast(th === 1 ? 'ГЛОБАЛЬНЫЙ ВАЙП! ВСЁ В ОГНЕ!' : th === 2 ? 'ГЛОБАЛЬНЫЙ ВАЙП! ВСЁ ВО ЛЬДУ!' : 'Вайп закончился! Всё как раньше', 'big', th === 1 ? '#ff7a2a' : th === 2 ? '#7fd0ff' : '#7dffc6');
+    ctx.toast(th === 1 ? 'ЛАВОВЫЙ ВАЙП! ВСЁ В МАГМЕ!' : th === 2 ? 'СНЕЖНЫЙ ВАЙП! ВСЁ ВО ЛЬДУ!' : 'Вайп закончился! Всё как раньше', 'big', th === 1 ? '#ff7a2a' : th === 2 ? '#7fd0ff' : '#7dffc6');
     showBanner(th);
     SFX.alarm(th); SFX.quake(2.2, 0.3); E.shake = 0.35;
   }
@@ -176,7 +193,17 @@ export function createEvents(ctx) {
     once('wheel', 9.8, () => { if (s.th && E.wheelState === 'none') wheelFall(); if (!s.th) wheelLeave(); });
     if (s.t > 11) { W.crack.value = 0; seq = null; }
   }
+  // перешли на другой сервер посреди анимации — ставим всё на места
+  function resetAnims() {
+    for (const a of anims) for (const o of [a.obj, ...(a.extra || [])]) {
+      if (o.userData.bx !== undefined) { o.position.set(o.userData.bx, o.userData.by, o.userData.bz); delete o.userData.bx; delete o.userData.by; delete o.userData.bz; }
+      o.rotation.z = 0;
+    }
+    anims.length = 0; seq = null; W.crack.value = 0;
+  }
   // ---------- колесо ----------
+  function wheelPlace() { const w = ensureWheel(); w.visible = true; w.position.y = 0; E.wheelState = 'here'; E.wv = 0; }
+  function wheelHide() { if (E.wheel) { E.wheel.visible = false; E.wheelState = 'none'; E.spin = null; } }
   function ensureWheel() { if (!E.wheel) { E.wheel = makeWheel(); E.wheel.position.copy(WHEEL_POS); scene.add(E.wheel); } return E.wheel; }
   function wheelFall() { const w = ensureWheel(); w.visible = true; w.position.y = 140; E.wheelState = 'fall'; E.wv = 0; SFX.fall(); }
   function wheelLeave() { if (!E.wheel || E.wheelState === 'none') return; E.wheelState = 'leave'; E.wv = 0; SFX.rise(0, 1); }
@@ -215,10 +242,21 @@ export function createEvents(ctx) {
   function showBanner(th) { E.bannerT = 4; E.bannerTh = th; }
   let ambT = 0, last = 0;
   E.update = (dt) => {
-    const now = Date.now();
-    const w = wipeNow(now), th = w ? w.kind : 0;
-    E.active = w; E.next = wipeNext(now);
-    if (!E.started) { E.started = true; if (th) { goTheme(th, true); wheelFall(); E.wheel.position.y = 0; E.wheelState = 'here'; ctx.toast(WIPE_NAME[th] + ' идёт! Крути колесо фортуны в центре', 'big', th === 1 ? '#ff7a2a' : '#7fd0ff'); } }
+    const now = Date.now(), d = wipeDay(now), kind = FORCE || E.srv;
+    const act = !!kind && now >= d.start && now < d.end, th = act ? kind : 0;
+    E.day = d; E.kind = kind; E.active = act ? { kind, start: d.start, end: d.end } : null;
+    // сугробы: за час вайпа вырастают, за 10 минут до закрытия сервера тают
+    let sk = 0;
+    // (снег начинает ложиться после обрушения — через 12 секунд)
+    if (kind === 2) { const s0 = d.start + 12000; if (act) sk = (now - s0) / (d.end - s0); else if (now >= d.end && now < d.close) sk = 1 - (now - d.end) / (d.close - d.end); }
+    snow.set(sk);
+    if (!E.started || E.jump) {
+      const first = !E.started; E.started = true; E.jump = false;
+      resetAnims();
+      if (first || th !== E.theme) goTheme(th, true);
+      if (th) { wheelPlace(); ctx.toast(WIPE_NAME[th] + ' идёт! Крути колесо фортуны в центре', 'big', th === 1 ? '#ff7a2a' : '#7fd0ff'); }
+      else wheelHide();
+    }
     else if (th !== E.theme && !seq && !anims.length) goTheme(th, false);
     stepSeq(dt); stepAnims(dt); stepWheel(dt);
     // небо и свет плавно
@@ -236,9 +274,16 @@ export function createEvents(ctx) {
   };
   // текст для полоски вверху экрана
   E.status = () => {
-    const now = Date.now(), w = E.active;
-    if (w) return { kind: w.kind, text: `${WIPE_NAME[w.kind]} · ещё ${mmss(w.end - now)}` };
-    const n = E.next; if (n && n.start - now < 3600e3) return { kind: 0, nk: n.kind, text: `${WIPE_NAME[n.kind]} через ${mmss(n.start - now)}` };
+    const now = Date.now(), d = E.day || wipeDay(now), kind = E.kind;
+    if (kind) { // стоим на вайп-сервере
+      if (now < d.start) return { kind: 0, nk: kind, text: `${WIPE_NAME[kind]} через ${mmss(d.start - now)}` };
+      if (now < d.end) return { kind, text: `${WIPE_NAME[kind]} · ещё ${mmss(d.end - now)}` };
+      if (now < d.close) return { kind: 0, nk: kind, text: `Вайп закончился · сервер закроется через ${mmss(d.close - now)}` };
+      return null;
+    }
+    // на обычном сервере — зовём на вайп-серверы (нажми на полоску — откроется список серверов)
+    if (now >= d.open && now < d.close) return { kind: 0, nk: 3, click: 1, text: now < d.start ? `Вайп-серверы открыты! Вайп через ${mmss(d.start - now)}` : now < d.end ? `Идут вайпы — лавовый и снежный! Нажми, чтобы зайти` : `Вайп-серверы закроются через ${mmss(d.close - now)}` };
+    if (d.open > now && d.open - now < 3600e3) return { kind: 0, nk: 3, text: `Вайп-серверы откроются через ${mmss(d.open - now)}` };
     return null;
   };
   return E;

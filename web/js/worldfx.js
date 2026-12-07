@@ -325,7 +325,6 @@ export function decorate(obj, pts, { flame = 1, ice = 1 } = {}) {
 
 // ---------- искры в воздухе (огонь) и снегопад (снег) ----------
 function dotTex() { const [c, x] = canvas(64); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return tex(c, false, false); }
-function flakeTex() { const [c, x] = canvas(64); x.strokeStyle = '#ffffff'; x.lineCap = 'round'; x.translate(32, 32); for (let k = 0; k < 6; k++) { x.rotate(Math.PI / 3); x.lineWidth = 4; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, 26); x.stroke(); x.lineWidth = 3; x.beginPath(); x.moveTo(0, 14); x.lineTo(7, 21); x.moveTo(0, 14); x.lineTo(-7, 21); x.stroke(); } return tex(c, false, false); }
 export function createAtmos(scene) {
   const N = 1400, A = { N };
   const mk = (map, color, size, blend) => {
@@ -337,10 +336,15 @@ export function createAtmos(scene) {
     return pts;
   };
   A.embers = mk(dotTex(), '#ff8a2a', 0.32, THREE.AdditiveBlending);
-  A.snow = mk(flakeTex(), '#ffffff', 0.42, THREE.NormalBlending);
+  A.snow = makeSnowfall(scene);
   A.want = 0; A.k = { 1: 0, 2: 0 };
-  A.update = (dt, center) => {
-    for (const [th, P] of [[1, A.embers], [2, A.snow]]) {
+  // px — сколько пикселей экрана в 1 метре на расстоянии 1 м (для размера снежинок)
+  A.update = (dt, center, px) => {
+    { // снег — много снежинок, двигаются прямо в видеокарте
+      const P = A.snow, target = A.want === 2 ? 1 : 0; A.k[2] += (target - A.k[2]) * Math.min(1, dt * 1.2);
+      P.visible = A.k[2] > 0.01; const u = P.material.uniforms; u.uO.value = A.k[2] * 0.95; u.uC.value.copy(center); if (px) u.uPx.value = px;
+    }
+    for (const [th, P] of [[1, A.embers]]) {
       const target = A.want === th ? 1 : 0; A.k[th] += (target - A.k[th]) * Math.min(1, dt * 1.2);
       P.visible = A.k[th] > 0.01; P.material.opacity = A.k[th] * (th === 1 ? 0.95 : 0.9);
       if (!P.visible) continue;
@@ -358,3 +362,53 @@ export function createAtmos(scene) {
   return A;
 }
 export function tickFx(dt) { uTime.value += dt; }
+
+// ---------- снегопад: 16 000 снежинок вокруг игрока (заметные, медленно кружатся) ----------
+const SNOW_N = 16000, SB = 90, SH = 26;
+function bigFlakeTex() {
+  const [c, x] = canvas(64);
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.9)'); g.addColorStop(0.55, 'rgba(235,246,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = '#ffffff'; x.lineCap = 'round'; x.translate(32, 32);
+  for (let k = 0; k < 6; k++) { x.rotate(Math.PI / 3); x.lineWidth = 5; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, 27); x.stroke(); x.lineWidth = 3.5; x.beginPath(); x.moveTo(0, 15); x.lineTo(8, 22); x.moveTo(0, 15); x.lineTo(-8, 22); x.stroke(); }
+  return tex(c, false, false);
+}
+function makeSnowfall(scene) {
+  const g = new THREE.BufferGeometry(), p = new Float32Array(SNOW_N * 3), r = new Float32Array(SNOW_N * 3);
+  for (let i = 0; i < SNOW_N; i++) {
+    p[i * 3] = (Math.random() - 0.5) * SB; p[i * 3 + 1] = Math.random() * SH; p[i * 3 + 2] = (Math.random() - 0.5) * SB;
+    r[i * 3] = 1.0 + Math.random() * 1.4; r[i * 3 + 1] = Math.random() * 6.2832; r[i * 3 + 2] = 0.13 + Math.pow(Math.random(), 2) * 0.24;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aR', new THREE.BufferAttribute(r, 3));
+  const f = v => v.toFixed(1);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uTime, uC: { value: new THREE.Vector3() }, uO: { value: 0 }, uPx: { value: 500 }, uMap: { value: bigFlakeTex() } },
+    vertexShader: `
+      attribute vec3 aR; uniform float uTime, uPx; uniform vec3 uC; varying float vRot, vA;
+      void main() {
+        float t = uTime; vec3 p = position;
+        p.y = mod(p.y - t * aR.x, ${f(SH)});
+        p.x += sin(t * 0.7 + aR.y) * 0.9 + t * 0.35;
+        p.z += cos(t * 0.6 + aR.y * 1.3) * 0.7;
+        p.x = uC.x + mod(p.x - uC.x + ${f(SB / 2)}, ${f(SB)}) - ${f(SB / 2)};
+        p.z = uC.z + mod(p.z - uC.z + ${f(SB / 2)}, ${f(SB)}) - ${f(SB / 2)};
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(aR.z * uPx / max(0.5, -mv.z), 1.5, 56.0);
+        vRot = aR.y + t * (aR.x - 1.6) * 0.8;
+        vA = smoothstep(0.0, 0.25, p.y) * (1.0 - smoothstep(${f(SH - 3)}, ${f(SH)}, p.y));
+      }`,
+    fragmentShader: `
+      uniform sampler2D uMap; uniform float uO; varying float vRot, vA;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5; float s = sin(vRot), co = cos(vRot);
+        c = vec2(co * c.x - s * c.y, s * c.x + co * c.y) + 0.5;
+        float a = texture2D(uMap, c).a * uO * vA;
+        if (a < 0.03) discard;
+        gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+      }`,
+    transparent: true, depthWrite: false, fog: false,
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.visible = false; pts.renderOrder = 4; scene.add(pts);
+  return pts;
+}

@@ -466,6 +466,14 @@ button { font-family: inherit; cursor: pointer; }
 .wipe.k2 { background: linear-gradient(90deg, #2b6ad6, #7fd0ff, #ffffff, #7fd0ff, #2b6ad6); background-size: 200% 100%; animation: wipeflow 3s linear infinite; box-shadow: 0 0 18px #7fd0ff; color: #0b2a5a; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
 .wipe.soon1 { background: rgba(60, 10, 0, .7); color: #ffb02e; }
 .wipe.soon2 { background: rgba(10, 30, 70, .7); color: #9fe0ff; }
+.wipe.soon3 { background: linear-gradient(90deg, rgba(120, 30, 0, .85), rgba(40, 20, 90, .85), rgba(20, 70, 140, .85)); color: #fff; }
+.wipe.click { pointer-events: auto; cursor: pointer; animation: wpulse 1.6s ease-in-out infinite; }
+@keyframes wpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 176, 46, .0); } 50% { box-shadow: 0 0 0 5px rgba(255, 176, 46, .55); } }
+.srvrow.wsrv.w1 { border-color: #ff7a2a; background: linear-gradient(90deg, #fff0e4, #fff); }
+.srvrow.wsrv.w2 { border-color: #5ab8ff; background: linear-gradient(90deg, #e6f5ff, #fff); }
+.srvrow.wsrv.w1 .nm { color: #c43a00; }
+.srvrow.wsrv.w2 .nm { color: #1a6fb8; }
+.srvrow.wsrv .who { white-space: normal; }
 @keyframes wipeflow { from { background-position: 0 0; } to { background-position: 200% 0; } }
 .wheelctx { animation: wheelpulse 1s ease-in-out infinite; }
 @keyframes wheelpulse { 50% { transform: translateX(-50%) scale(1.08); } }

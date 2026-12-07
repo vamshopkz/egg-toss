@@ -1,14 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.9.0';
-import * as M from './models.js?v=1.9.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.9.0';
-import { Particles, EggTrail } from './trails.js?v=1.9.0';
-import { Net, cleanName } from './net.js?v=1.9.0';
-import { UI } from './ui.js?v=1.9.0';
-import { SFX } from './sfx.js?v=1.9.0';
-import { tickFx } from './worldfx.js?v=1.9.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize } from './event.js?v=1.9.0';
+import * as D from './data.js?v=1.10.0';
+import * as M from './models.js?v=1.10.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.10.0';
+import { Particles, EggTrail } from './trails.js?v=1.10.0';
+import { Net, cleanName } from './net.js?v=1.10.0';
+import { UI } from './ui.js?v=1.10.0';
+import { SFX } from './sfx.js?v=1.10.0';
+import { tickFx } from './worldfx.js?v=1.10.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.10.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -646,7 +646,7 @@ function updateCamera(dt) {
     }
     k = 1 - Math.exp(-dt * 4);
   } else {
-    tl = me.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+    tl = me.pos.clone().add(new THREE.Vector3(0, 1.3 + (me.gy || 0), 0));
     const d = cam.dist * (innerHeight > innerWidth ? 1.25 : 1);
     tp = tl.clone().add(new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, Math.sin(cam.pitch) * d, Math.cos(cam.yaw) * Math.cos(cam.pitch) * d));
   }
@@ -668,9 +668,10 @@ function myServer() { return net.server; }
 // имя сервера: 0..4 — обычные, 'c-…' — добавил кто-то из игроков
 function serverName(k) {
   if (typeof k === 'number') return D.SERVERS[k] || 'Сервер';
+  const w = WIPE_SERVERS.find(x => x.key === k); if (w) return w.name;
   const c = net.custom[k]; return c ? c.name : 'Сервер игрока';
 }
-const okServer = k => (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k));
+const okServer = k => (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k)) || (wipeKindOf(k) > 0 && wipeOpen());
 if (S.server !== 'auto' && S.server !== -1 && !okServer(S.server)) S.server = 'auto';
 if (!Array.isArray(S.myServers)) S.myServers = [];
 function publishServer(name) {
@@ -686,6 +687,7 @@ function removeServer(id) { net.removeServer(id); S.myServers = S.myServers.filt
 function joinServer(k) {
   S.server = k; save();
   net.join(k === -1 ? null : k);
+  if (EV) EV.setServer(wipeKindOf(k));
   for (const [id, o] of others) removeOther(id);
   plotTimer = 1.6; // подождать, кто где стоит, потом выбрать загон
   refreshPlots();
@@ -837,7 +839,7 @@ function updateOthers(dt) {
     if (!o.obj) continue;
     const p = o.obj.position, dx = o.tx - p.x, dz = o.tz - p.z, d = Math.hypot(dx, dz);
     if (d > 20) p.set(o.tx, 0, o.tz); else { p.x += dx * Math.min(1, dt * 8); p.z += dz * Math.min(1, dt * 8); }
-    p.y += ((o.ty || 0) - p.y) * Math.min(1, dt * 12);
+    p.y += ((o.ty || 0) + (EV ? EV.groundAt(p.x, p.z) : 0) - p.y) * Math.min(1, dt * 12);
     let dr = o.ry - o.obj.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); o.obj.rotation.y += dr * Math.min(1, dt * 10);
     M.animateCharacter(o.obj, dt, d > 0.05 ? (o.a === 2 ? 2 : 1) : o.a === 2 ? 2 : o.a === 3 ? 3 : 0);
   }
@@ -869,11 +871,25 @@ net.onReady = () => {
   // в первый раз — туда, где уже кто-то играет
   setTimeout(() => {
     if (S.server !== 'auto') return; // игрок уже сам выбрал сервер
-    const c = net.counts(); let best = 0, bn = -1;
-    for (let k = 0; k < D.SERVERS.length; k++) { const n = (c[k] || []).length; if (n < D.PLOTS && n > bn) { bn = n; best = k; } }
-    joinServer(best);
+    joinServer(bestServer());
   }, 2500);
 };
+// обычный сервер, где уже кто-то играет и есть место
+function bestServer() {
+  const c = net.counts(); let best = 0, bn = -1;
+  for (let k = 0; k < D.SERVERS.length; k++) { const n = (c[k] || []).length; if (n < D.PLOTS && n > bn) { bn = n; best = k; } }
+  return best;
+}
+// вайп-серверы: в 17:20 открываются (зовём туда), в 18:40 закрываются (переносим на обычный сервер)
+{
+  let was = null;
+  setInterval(() => {
+    const open = wipeOpen(), ws = WIPE_SERVERS.find(w => w.key === net.server);
+    if (ws && !open) { const b = bestServer(); joinServer(b); ui.toast(`${ws.name} закрылся. Ты на ${serverName(b)}`, 'big', '#7dffc6'); }
+    if (open && !was && !ws && !ui.accEl && !DEMO) ui.toast('Открылись вайп-серверы: Лавовый и Снежный! В 17:30 там всё рухнет. Нажми стрелку → Серверы', 'big', '#ffb02e');
+    if (!ui.accEl) was = open;
+  }, 1000);
+}
 if (!DEMO) net.start(); // рекорды и подарки — даже если играешь один
 
 // ---------- обновление: вышла новая версия — в настройках кнопка «Обновить» ----------
@@ -1053,6 +1069,7 @@ const ui = new UI(G);
 // глобальные вайпы (огонь и снег) и колесо фортуны
 EV = createEvents({ W, scene, burst: (p, n, c, sp) => burst(p, n, c, sp), toast: (t, k, c) => ui.toast(t, k, c), camera });
 G.EV = EV;
+EV.setServer(wipeKindOf(net.server));
 window.G = G; G.ui = ui; G.cam = cam; G.W = W;
 
 // деньги, пока игры не было (половина, не больше 2 часов)
@@ -1106,7 +1123,8 @@ function step(dt) {
   }
   me.animT -= dt; if (me.animT <= 0 && me.anim === 3) me.anim = 0;
   if (me.y > 0 || me.vy) { me.vy -= 28 * dt; me.y += me.vy * dt; if (me.y <= 0) { me.y = 0; me.vy = 0; } }
-  me.obj.position.copy(me.pos); me.obj.position.y = me.y; me.obj.rotation.y = me.ry;
+  me.gy = EV ? EV.groundAt(me.pos.x, me.pos.z) : 0; // на снежном сервере ходим по сугробам
+  me.obj.position.copy(me.pos); me.obj.position.y = me.y + me.gy; me.obj.rotation.y = me.ry;
   me.label.visible = !hatch;
   M.animateCharacter(me.obj, dt, me.onTM ? 2 : (mode === 'charge' ? 3 : me.anim), me.onTM ? Math.max(0.4, me.tmV / 30) : 1);
   if (mode === 'charge' && !charge.lock && (ui.isOpen() || afk.on)) { mode = 'idle'; ui.meter(false); }
@@ -1138,7 +1156,7 @@ function step(dt) {
   // кнопка «Зайти в ларёк»
   ui.ctx(mode === 'idle' && !ui.isOpen() && !afk.on ? nearStall() : null);
   // вайп: текстуры, искры/снег, колесо
-  tickFx(dt); if (EV) { EV.update(dt); W.atmos.update(dt, me.pos); wipeT -= dt; if (wipeT <= 0) { wipeT = 0.5; ui.wipeStatus(EV.status()); } }
+  tickFx(dt); if (EV) { EV.update(dt); W.atmos.update(dt, me.pos, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360))); wipeT -= dt; if (wipeT <= 0) { wipeT = 0.5; ui.wipeStatus(EV.status()); } }
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; ui.update(); }
   saveT -= dt; if (saveT <= 0) { saveT = 5; save(); }
 }
