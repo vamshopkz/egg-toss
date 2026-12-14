@@ -1,8 +1,8 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.12.0';
-import { spiritParts } from './spirits.js?v=1.12.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.13.0';
+import { spiritParts } from './spirits.js?v=1.13.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -851,6 +851,7 @@ export function addAura(g, a, second = false) {
 function inScene(o) { while (o) { if (o.isScene) return true; o = o.parent; } return false; }
 export function updateAuras(dt, time) {
   PET_T.value = time; // питомцы дышат, моргают, пламя шевелится
+  updateEggFx(dt, time);
   for (const k in auraMats) {
     const M = auraMats[k];
     M.beam.opacity = 0.13 + Math.sin(time * 2.5 + +k) * 0.05;
@@ -1003,6 +1004,73 @@ export function splitEgg(egg) {
   u.mesh.visible = false;
   egg.add(bottom, top);
   return { bottom, top };
+}
+
+// ---------- эффекты на яйце: видно, кто внутри ----------
+// изумрудный, золотой, алмазный — свечение своего цвета, кольцо и искорки; Админ Пэт — радуга;
+// аура — кольцо и луч, как у питомца с аурой; обычный питомец — без эффекта
+const eggFxSet = new Set();
+let GLOW_TEX = null, SPARK_TEX = null;
+function glowTex() {
+  if (GLOW_TEX) return GLOW_TEX;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (GLOW_TEX = new THREE.CanvasTexture(c));
+}
+function sparkTex() {
+  if (SPARK_TEX) return SPARK_TEX;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 14); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.fillStyle = '#fff'; x.beginPath(); x.moveTo(32, 3); x.quadraticCurveTo(35, 29, 61, 32); x.quadraticCurveTo(35, 35, 32, 61); x.quadraticCurveTo(29, 35, 3, 32); x.quadraticCurveTo(29, 29, 32, 3); x.fill();
+  return (SPARK_TEX = new THREE.CanvasTexture(c));
+}
+export function eggFx(egg, r, a = -1) {
+  eggFxOff(egg);
+  const grp = new THREE.Group(), u = { r, t: Math.random() * 6, sp: [], k: 1.5 + r * 0.25 };
+  if (r > 0) {
+    const col = new THREE.Color(RARITY[r].color), add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false };
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: col, opacity: 0.75, ...add }));
+    glow.scale.setScalar(u.k); glow.position.y = 0.5; grp.add(glow); u.glow = glow;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.6, 40), new THREE.MeshBasicMaterial({ color: col, opacity: 0.85, side: THREE.DoubleSide, ...add }));
+    ring.rotation.x = -PI / 2; ring.position.y = 0.04; grp.add(ring); u.ring = ring;
+    const orbit = new THREE.Group(); grp.add(orbit); u.orbit = orbit;
+    const n = [0, 7, 10, 14, 18][r];
+    for (let k = 0; k < n; k++) {
+      const c = r === 4 ? new THREE.Color().setHSL(k / n, 1, 0.6) : k % 3 === 0 ? new THREE.Color('#ffffff') : col;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex(), color: c, ...add }));
+      const t = k / n * PI * 2, R = 0.6 + (k % 2) * 0.13;
+      s.position.set(Math.cos(t) * R, 0.12 + ((k * 0.618) % 1) * 0.95, Math.sin(t) * R); s.scale.setScalar(0.17 + (k % 3) * 0.05);
+      orbit.add(s); u.sp.push({ s, ph: k * 1.7 });
+    }
+  }
+  grp.userData = u; egg.add(grp); egg.userData.fx = grp; eggFxSet.add(grp);
+  if (a >= 0 && AURAS[a]) { egg.userData.h = 1; addAura(egg, a); }
+}
+export function eggFxOff(egg) {
+  const u = egg.userData;
+  if (u.fx) { egg.remove(u.fx); eggFxSet.delete(u.fx); u.fx = null; }
+  if (u.aura) { egg.remove(u.aura); auraSet.delete(u.aura); u.aura = null; }
+}
+// яйцо в загоне (пока идёт таймер): у яиц одного вида общий материал — их бывает много
+const penEggMats = new Map();
+export function penEgg(b) {
+  if (!penEggMats.has(b)) { const e = makeEgg(b); penEggMats.set(b, e.userData.mat); }
+  const mat = penEggMats.get(b), mesh = new THREE.Mesh(EGG_GEO.full, mat); mesh.castShadow = true;
+  const g = new THREE.Group(); g.add(mesh); g.userData = { mesh, mat, b, pen: true };
+  return g;
+}
+function updateEggFx(dt, time) {
+  for (const x of eggFxSet) {
+    if (!inScene(x)) { eggFxSet.delete(x); continue; }
+    const u = x.userData; u.t += dt;
+    if (u.glow) { u.glow.material.opacity = 0.55 + Math.sin(u.t * 3) * 0.2; u.glow.scale.setScalar(u.k * (1 + Math.sin(u.t * 2) * 0.07)); }
+    if (u.ring) u.ring.scale.setScalar(1 + Math.sin(u.t * 3) * 0.09);
+    if (u.orbit) { u.orbit.rotation.y += dt * (0.8 + u.r * 0.3); for (const p of u.sp) p.s.material.opacity = 0.45 + 0.55 * Math.abs(Math.sin(u.t * 4 + p.ph)); }
+    if (u.r === 4 && u.glow) { const h = (time * 0.25) % 1; u.glow.material.color.setHSL(h, 1, 0.6); u.ring.material.color.setHSL((h + 0.33) % 1, 1, 0.6); }
+  }
 }
 
 // ---------- забор загона ----------

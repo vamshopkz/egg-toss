@@ -1,14 +1,14 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.12.0';
-import * as M from './models.js?v=1.12.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.12.0';
-import { Particles, EggTrail } from './trails.js?v=1.12.0';
-import { Net, cleanName } from './net.js?v=1.12.0';
-import { UI } from './ui.js?v=1.12.0';
-import { SFX } from './sfx.js?v=1.12.0';
-import { tickFx } from './worldfx.js?v=1.12.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.12.0';
+import * as D from './data.js?v=1.13.0';
+import * as M from './models.js?v=1.13.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.13.0';
+import { Particles, EggTrail } from './trails.js?v=1.13.0';
+import { Net, cleanName } from './net.js?v=1.13.0';
+import { UI } from './ui.js?v=1.13.0';
+import { SFX } from './sfx.js?v=1.13.0';
+import { tickFx } from './worldfx.js?v=1.13.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.13.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -20,7 +20,7 @@ function readAcc(k) { try { const s = JSON.parse(localStorage.getItem(keyOf(k)))
 const SHIRTS = ['#3fa9f5', '#ff8a1c', '#2ecc71', '#ff4a7a', '#7a4dff', '#ffd23f', '#00c2b8', '#e8333a'];
 const rid = () => Math.random().toString(36).slice(2, 10);
 function defaults() {
-  return { v: 1, coins: 0, str: 0, pen: 0, tm: 0, pets: [], inv: [], bag: [], found: {}, trails: [], trail: null, name: 'Игрок' + (100 + Math.floor(Math.random() * 900)), shirt: SHIRTS[Math.floor(Math.random() * SHIRTS.length)], id: rid(), server: 'auto', sound: true, last: Date.now(), hatched: 0, best: 0 };
+  return { v: 1, coins: 0, str: 0, pen: 0, tm: 0, pets: [], inv: [], bag: [], found: {}, trails: [], trail: null, name: 'Игрок' + (100 + Math.floor(Math.random() * 900)), shirt: SHIRTS[Math.floor(Math.random() * SHIRTS.length)], id: rid(), server: 'auto', sound: true, last: Date.now(), hatched: 0, best: 0, eggs: [] };
 }
 function load() {
   if (Q.has('reset')) try { localStorage.removeItem(KEY); } catch (e) { }
@@ -257,12 +257,15 @@ function buyMulti(n) {
 function startCharge() {
   if (mode !== 'idle' || ui.isOpen()) return;
   SFX.unlock();
+  if (S.eggs.length >= EGG_MAX) { ui.toast(`В загоне уже ${EGG_MAX} яиц. Сначала вылупи готовые!`, null, '#ffd23f'); return; }
   if (me.onTM) leaveTM();
   mode = 'charge'; charge.t = 0.0; charge.p = 0; charge.lock = false; me.walkTo = null;
 }
 // бросок в два нажатия: «Бросить» — появляется шкала; нажал на экран — стрелочка встаёт, и яйцо летит с этой силой
 function releaseCharge() {
   if (mode !== 'charge' || charge.lock) return;
+  { const room = EGG_MAX - S.eggs.length, N = eggCount(); // яйца лежат в загоне, пока идёт таймер: всего не больше EGG_MAX
+    if (room < N) { mode = 'idle'; ui.meter(false); ui.toast(`В загоне место ещё для ${room} ${D.eggsWord(room)}. Выбери меньше яиц или вылупи готовые`, null, '#ffd23f'); return; } }
   charge.lock = true; SFX.click();
   const p = charge.p, h = Math.max(1, D.maxHeight(S.str) * (p >= 0.95 ? 1.1 : p));
   ui.meter(true, p, D.fmtH(h), D.BIOMES[D.biomeAt(h)].name + ' яйцо', true);
@@ -275,18 +278,7 @@ function doThrow(p) {
   me.ry = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
   let fwd = new THREE.Vector3(Math.sin(me.ry), 0, Math.cos(me.ry)), F = null;
   const N = eggCount();
-  if (N > 1) { // 3 и 10 яиц: ищем свободное место (не в загоне, не на ларьке, не у стены) — игрок к нему поворачивается
-    // ещё камера: где она встанет и что между ней и яйцами не было загона
-    let best = null;
-    out: for (const da of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI]) for (const sg of [1, -1]) {
-      const ry = me.ry + da, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), fm = eggFormation(f, N, sg);
-      const cp = fm.land.clone().addScaledVector(fm.cd, 4.4 * (N === 3 ? 1.5 : 2.2));
-      const free = fm.at.filter(spotFree).length + (spotFree(cp) && !penBetween(fm.land, cp) ? N : 0);
-      if (!best || free > best.free) best = { ry, f, fm, free };
-      if (free === 2 * N) break out;
-    }
-    me.ry = best.ry; fwd = best.f; F = best.fm; F.at.forEach(v => collide(v, 0.6));
-  }
+  if (N > 1) { F = pickFormation(N); fwd.set(Math.sin(me.ry), 0, Math.cos(me.ry)); }
   const land = F ? F.land : me.pos.clone().addScaledVector(fwd, 2.4); if (!F) collide(land, 0.6);
   egg = M.makeEgg(0); egg.scale.setScalar(0.62); egg.position.copy(me.pos).add(new THREE.Vector3(0, 2.2, 0)); scene.add(egg);
   const lg = Math.log10(1 + h);
@@ -307,12 +299,27 @@ function doThrow(p) {
   net.send({ t: 'T', h: Math.round(h), tr: S.trail, c: N });
   if (h > S.best) S.best = h;
 }
-// где лягут 3 или 10 яиц: подальше от игрока, рядами поперёк взгляда камеры (лучшее — спереди в середине)
+// 3 или 10 яиц (и «вылупить все готовые»): ищем свободное место (не в загоне, не на ларьке, не у стены) — игрок к нему поворачивается;
+// ещё камера: где она встанет и чтобы между ней и яйцами не было загона
+function pickFormation(N) {
+  let best = null;
+  out: for (const da of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, Math.PI]) for (const sg of [1, -1]) {
+    const ry = me.ry + da, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), fm = eggFormation(f, N, sg);
+    const cp = fm.land.clone().addScaledVector(fm.cd, 4.4 * (N <= 3 ? 1.5 : 2.2));
+    const free = fm.at.filter(spotFree).length + (spotFree(cp) && !penBetween(fm.land, cp) ? N : 0);
+    if (!best || free > best.free) best = { ry, fm, free };
+    if (free === 2 * N) break out;
+  }
+  me.ry = best.ry; best.fm.at.forEach(v => collide(v, 0.6));
+  return best.fm;
+}
+// где лягут яйца: подальше от игрока, рядами поперёк взгляда камеры (лучшее — спереди в середине)
+const SPOTS10 = [[0, 1.8], [-2.3, 1.8], [2.3, 1.8], [-3.45, 0], [-1.15, 0], [1.15, 0], [3.45, 0], [-2.3, -1.8], [0, -1.8], [2.3, -1.8]];
 function eggFormation(fwd, N, sg = 1) {
-  const land = me.pos.clone().addScaledVector(fwd, 2.4 + (N === 3 ? 2.6 : 4.4)); collide(land, 0.6);
+  const land = me.pos.clone().addScaledVector(fwd, 2.4 + (N <= 3 ? 2.6 : 4.4)); collide(land, 0.6);
   const away = me.pos.clone().sub(land).setY(0).normalize(), side = new THREE.Vector3(away.z * sg, 0, -away.x * sg);
   const cd = away.multiplyScalar(0.3).addScaledVector(side, 0.95).normalize(), row = new THREE.Vector3(cd.z, 0, -cd.x);
-  const spots = N === 3 ? [[0, 0], [-2.3, 0], [2.3, 0]] : [[0, 1.8], [-2.3, 1.8], [2.3, 1.8], [-3.45, 0], [-1.15, 0], [1.15, 0], [3.45, 0], [-2.3, -1.8], [0, -1.8], [2.3, -1.8]];
+  const spots = N === 2 ? [[-1.2, 0], [1.2, 0]] : N === 3 ? [[0, 0], [-2.3, 0], [2.3, 0]] : SPOTS10.slice(0, N);
   return { land, cd, at: spots.map(([a, d]) => land.clone().addScaledVector(row, a).addScaledVector(cd, d)) };
 }
 function spotFree(v) {
@@ -381,7 +388,163 @@ function landEgg() {
   hatch = { at: fly.land.clone(), center: (fly.center || fly.land).clone(), ...rolls[0], grow: 0, growing: false, taps: 0, k: 0, pet: null, rev: 0, revT: 0, bounce: 0, camDir: camDir.clone(), halves: null, t: 0, camK: N === 1 ? 1 : N === 3 ? 1.5 : 2.2,
     ex: fly.ex.map((x, k) => ({ egg: x.e, at: x.land.clone(), ...rolls[k + 1], pet: null, halves: null, topV: null, grow: 0, growing: false, gNow: 1 })) };
   for (const x of hatch.ex) { x.egg.position.copy(x.at); x.egg.rotation.set(0, 0, 0); burst(x.at, 8, ['#d9c49a', '#ffffff'], 3); }
-  setTimeout(() => { if (mode === 'land') { mode = 'crack'; ui.hint('Тыкай по яйцу! 0/3'); } }, 450);
+  // яйцо не вылупляется сразу: на нём эффект (кто внутри), его кладут в загон, и там идёт таймер
+  setTimeout(showLanded, 450);
+}
+// ---------- яйца в загоне: таймер ----------
+const EGG_MAX = 30; // сколько яиц может ждать в загоне
+const EGG_K = Q.has('eggt') ? Math.max(0.001, +Q.get('eggt') || 1) : 1; // для проверки: ?eggt=0.05 — таймеры в 20 раз быстрее
+const PEN_EGG_S = 1;
+const eggReady = (e, now = Date.now()) => now >= e.t0 + e.dur;
+function showLanded() {
+  const h = hatch; if (mode !== 'land' || !h) return;
+  mode = 'eggs';
+  let best = 0;
+  for (const x of [h, ...h.ex]) {
+    const o = x === h ? egg : x.egg, a = x.final.a >= 0 ? x.final.a : -1;
+    M.eggFx(o, x.r, a);
+    if (x.r > 0) burst(o.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 16 + x.r * 10, [D.RARITY[x.r].color, '#ffffff'], 3 + x.r, fxSpark);
+    if (a >= 0) burst(o.position.clone().add(new THREE.Vector3(0, 0.8, 0)), 20, D.AURAS[a].c, 4, fxSpark);
+    best = Math.max(best, x.r);
+  }
+  if (best > 0) SFX.rare(best); else SFX.tick(1);
+  ui.eggCard([h, ...h.ex].map(x => ({ b: x.b, r: x.r, a: x.final.a >= 0 ? x.final.a : -1, dur: x.dur })), eggsToPen);
+}
+// свободное место в загоне для яйца (подальше от других яиц)
+function penSpot(P) {
+  const hh = Math.max(0.4, P.half - 0.9); let best = null;
+  for (let k = 0; k < 50; k++) {
+    const x = (Math.random() * 2 - 1) * hh, z = (Math.random() * 2 - 1) * hh; let d = 99;
+    for (const e of S.eggs) d = Math.min(d, Math.hypot(e.ox - x, e.oz - z));
+    if (!best || d > best.d) best = { x, z, d };
+    if (d > 1.5) break;
+  }
+  return best;
+}
+let eggFly = null; // яйца летят: в загон или из загона (вылупить все готовые)
+function eggsToPen() {
+  const h = hatch; if (!h || mode !== 'eggs') return;
+  const P = W.plots[me.plot], now = Date.now(), list = [];
+  [h, ...h.ex].forEach((x, k) => {
+    const o = x === h ? egg : x.egg, sp = penSpot(P);
+    const e = { id: rid(), b: x.b, i: x.i, n: x.n, r: x.r, final: x.final, nums: x.nums, sz: x.sz, t0: now, dur: x.dur, ox: Math.round(sp.x * 100) / 100, oz: Math.round(sp.z * 100) / 100 };
+    S.eggs.push(e);
+    list.push({ o, d: k * 0.07, from: o.position.clone(), to: new THREE.Vector3(P.q.pen.x + e.ox, 0.03, P.q.pen.z + e.oz), s0: o.scale.x, s1: PEN_EGG_S });
+  });
+  egg = null; for (const x of h.ex) x.egg = null; hatch = null; fly = null;
+  eggFly = { list, t: 0, done: () => { syncPenEggs(); SFX.coin(); ui.toast(list.length > 1 ? `${list.length} ${D.eggsWord(list.length)} в загоне — идёт таймер!` : 'Яйцо в загоне — идёт таймер!'); } };
+  mode = 'eggFly'; save(); ui.update(); SFX.whoosh();
+}
+function updateEggFly(dt) {
+  const f = eggFly; if (!f) return;
+  f.t += dt / 0.9; let all = true;
+  for (const x of f.list) {
+    const u = Math.max(0, Math.min(1, f.t - x.d)); if (u < 1) all = false;
+    if (x.gone) continue;
+    x.o.position.lerpVectors(x.from, x.to, u); x.o.position.y += Math.sin(u * Math.PI) * (x.keep ? 3 : 5);
+    x.o.scale.setScalar(x.s0 + (x.s1 - x.s0) * u); if (u < 1) x.o.rotation.y += dt * 6;
+    if (u >= 1) { x.gone = true; if (!x.keep) scene.remove(x.o); burst(x.to.clone().setY(0.5), 10, ['#ffffff', '#fff36b'], 3); }
+  }
+  if (all) { eggFly = null; mode = 'idle'; if (f.done) f.done(); }
+}
+// яйца в загоне — на своих местах; над каждым таймер, у готовых — «Готово»
+const penEggG = new THREE.Group(), penEggObjs = new Map(), hatchingIds = new Set(), readySeen = new Set();
+let eggInit = false, eggNews = 0, eggNewsT = 0;
+function syncPenEggs() {
+  const P = W.plots[me.plot];
+  if (penEggG.parent !== P.g) P.g.add(penEggG);
+  penEggG.position.set(P.q.pen.x, 0.03, P.q.pen.z);
+  const want = new Map(S.eggs.filter(e => !hatchingIds.has(e.id)).map(e => [e.id, e]));
+  for (const [id, o] of penEggObjs) if (!want.has(id)) { penEggG.remove(o); penEggObjs.delete(id); }
+  for (const [id, e] of want) {
+    if (penEggObjs.has(id)) { penEggObjs.get(id).userData.e = e; continue; }
+    const o = M.penEgg(e.b); o.scale.setScalar(PEN_EGG_S); o.position.set(e.ox, 0, e.oz); o.rotation.y = Math.random() * 6.28;
+    M.eggFx(o, e.r, e.final && e.final.a >= 0 ? e.final.a : -1);
+    o.userData.e = e; o.userData.ph = Math.random() * 6;
+    penEggG.add(o); penEggObjs.set(id, o);
+  }
+}
+const _tv = new THREE.Vector3();
+function updatePenEggs(dt) {
+  if (penEggG.parent !== W.plots[me.plot].g) syncPenEggs();
+  const now = Date.now();
+  // готовые яйца покачиваются; новое готовое — подсказка
+  let fresh = 0;
+  for (const e of S.eggs) if (eggReady(e, now) && !readySeen.has(e.id)) { readySeen.add(e.id); fresh++; }
+  if (!eggInit) { eggInit = true; if (fresh) setTimeout(() => ui.toast(fresh > 1 ? `Яйца готовы: ${fresh}! Нажми «Готово»` : 'Яйцо готово! Нажми «Готово» над яйцом', null, '#7dffb0'), 2600); }
+  else if (fresh) eggNews += fresh;
+  if (eggNews && now - eggNewsT > 5000) { // готовые яйца — одна подсказка раз в 5 секунд, не много подряд
+    ui.toast(eggNews > 1 ? `Яйца готовы: ${eggNews}! Нажми «Готово»` : 'Яйцо готово! Нажми «Готово»', null, '#7dffb0'); SFX.coin();
+    eggNews = 0; eggNewsT = now;
+  }
+  const tags = [], show = (mode === 'idle' || mode === 'charge') && !afk.on && !ui.resEl && !ui.accEl && !(ui.sheet && ui.sheet.classList.contains('full'));
+  for (const [id, o] of penEggObjs) {
+    const e = o.userData.e, rd = eggReady(e, now); o.userData.ph += dt;
+    const ph = o.userData.ph;
+    o.rotation.z = rd ? Math.sin(ph * 9) * 0.14 * Math.max(0, Math.sin(ph * 1.6)) : Math.sin(ph * 2) * 0.03;
+    if (!show) continue;
+    o.getWorldPosition(_tv); _tv.y += 1.05;
+    if (camera.position.distanceToSquared(_tv) > 48 * 48) continue;
+    _tv.project(camera); if (_tv.z > 1 || Math.abs(_tv.x) > 1.05 || Math.abs(_tv.y) > 1.05) continue;
+    tags.push({ id, x: (_tv.x + 1) / 2 * innerWidth, y: (1 - _tv.y) / 2 * innerHeight, left: e.t0 + e.dur - now, r: e.r, z: _tv.z });
+  }
+  tags.sort((a, b) => a.z - b.z); // ближние — первыми (их надписи важнее)
+  ui.penTags(tags);
+}
+function eggPos(e) { const o = penEggObjs.get(e.id), v = new THREE.Vector3(); if (o) o.getWorldPosition(v); else { const P = W.plots[me.plot]; v.set(P.q.pen.x + e.ox, 0, P.q.pen.z + e.oz); } v.y = 0; return v; }
+const eggFields = e => ({ b: e.b, i: e.i, n: e.n, r: e.r, final: e.final, nums: e.nums, sz: e.sz });
+function readyToHatch() {
+  if (mode === 'charge' && !charge.lock) { mode = 'idle'; ui.meter(false); }
+  if (mode !== 'idle') { ui.toast('Сначала закончи с этим яйцом'); return false; }
+  if (afk.on) setAfk(false);
+  if (me.onTM) leaveTM();
+  me.walkTo = null; ui.close();
+  return true;
+}
+// «Готово»: яйцо вылупляется прямо в загоне — 3 тычка, потом 5, как раньше
+function hatchPenEgg(id) {
+  const e = S.eggs.find(x => x.id === id); if (!e) return false;
+  if (!eggReady(e)) { ui.toast('Ещё рано: осталось ' + D.fmtLeft(e.t0 + e.dur - Date.now())); return false; }
+  if (!readyToHatch()) return false;
+  const at = eggPos(e);
+  hatchingIds.add(id); syncPenEggs();
+  egg = M.makeEgg(e.b); egg.position.copy(at); egg.scale.setScalar(PEN_EGG_S); scene.add(egg);
+  M.eggFx(egg, e.r, e.final.a >= 0 ? e.final.a : -1);
+  const camDir = camera.position.clone().sub(at).setY(0); if (camDir.lengthSq() < 0.01) camDir.set(0, 0, 1); camDir.normalize();
+  hatch = { at: at.clone(), center: at.clone(), ...eggFields(e), grow: 0, growing: false, taps: 0, k: 0, pet: null, rev: 0, revT: 0, bounce: 0, camDir, halves: null, t: 0, camK: 1, ex: [], eggIds: [id] };
+  mode = 'land'; SFX.click(); burst(at.clone().setY(0.6), 16, ['#ffffff', '#7dffb0'], 3);
+  setTimeout(() => { if (mode === 'land' && hatch) { mode = 'crack'; ui.hint('Тыкай по яйцу! 0/3'); } }, 550);
+  return true;
+}
+// «Вылупить все готовые» (до 10 сразу): яйца выпрыгивают из загона перед героем и вылупляются вместе
+function hatchAllReady() {
+  const now = Date.now();
+  const ready = S.eggs.filter(e => eggReady(e, now) && !hatchingIds.has(e.id)).sort((a, b) => b.n - a.n).slice(0, 10);
+  if (!ready.length) return false;
+  if (ready.length === 1) return hatchPenEgg(ready[0].id);
+  if (!readyToHatch()) return false;
+  const N = ready.length, F = pickFormation(N), list = [];
+  ready.forEach((e, k) => {
+    const from = eggPos(e); hatchingIds.add(e.id);
+    const o = M.makeEgg(e.b); o.position.copy(from); o.scale.setScalar(PEN_EGG_S); M.eggFx(o, e.r, e.final.a >= 0 ? e.final.a : -1); scene.add(o);
+    list.push({ o, e, keep: true, d: k * 0.06, from, to: F.at[k].clone().setY(0), s0: PEN_EGG_S, s1: 1.25 });
+  });
+  syncPenEggs();
+  eggFly = { list, t: 0, done: () => {
+    const [m, ...rest] = list; egg = m.o;
+    hatch = { at: m.to.clone(), center: F.land.clone(), ...eggFields(m.e), grow: 0, growing: false, taps: 0, k: 0, pet: null, rev: 0, revT: 0, bounce: 0, camDir: F.cd.clone(), halves: null, t: 0, camK: N <= 3 ? 1.5 : 2.2, eggIds: list.map(x => x.e.id),
+      ex: rest.map(x => ({ egg: x.o, at: x.to.clone(), ...eggFields(x.e), pet: null, halves: null, topV: null, grow: 0, growing: false, gNow: 1 })) };
+    mode = 'land';
+    setTimeout(() => { if (mode === 'land' && hatch) { mode = 'crack'; ui.hint('Тыкай по яйцам! 0/3'); } }, 450);
+  } };
+  mode = 'eggFly'; SFX.whoosh();
+  return true;
+}
+// вылупились — яйца больше нет в загоне
+function dropEggs(ids) {
+  if (!ids || !ids.length) return;
+  S.eggs = S.eggs.filter(e => !ids.includes(e.id)); ids.forEach(i => hatchingIds.delete(i));
+  syncPenEggs(); save(); ui.update();
 }
 // что выпало из одного яйца: питомец, его число, размер, аура и числа для 5 тычков
 function rollHatch(b, luck, main) {
@@ -396,7 +559,8 @@ function rollHatch(b, luck, main) {
   for (let k = 1; k < 5; k++) nums.push(Math.max(nums[k - 1] + 1, Math.round(n * Math.pow(k / 5, 2.3) * (0.8 + Math.random() * 0.3))));
   nums.push(n);
   for (let k = 4; k >= 1; k--) if (nums[k] >= nums[k + 1]) nums[k] = Math.max(1, nums[k + 1] - 1);
-  return { b, i, n, r, final, nums, sz };
+  const dur = Math.round(D.hatchTime(b, i, r, final.a >= 0, luck) * 1000 * EGG_K);
+  return { b, i, n, r, final, nums, sz, dur };
 }
 function hatchTap() {
   const h = hatch; if (!h) return;
@@ -405,6 +569,7 @@ function hatchTap() {
     h.taps++; h.bounce = 1;
     if (h.taps < 3) {
       M.crackEgg(egg, h.taps); SFX.crack(h.taps);
+      for (const x of h.ex) if (x.egg.userData.mat !== egg.userData.mat) M.crackEgg(x.egg, h.taps);
       burst(egg.position.clone().add(new THREE.Vector3(0, 0.6, 0)), 14, [D.BIOMES[h.b].egg[0], '#ffffff'], 3, fxConf);
       for (const x of h.ex) burst(x.at.clone().add(new THREE.Vector3(0, 0.6, 0)), 6, [D.BIOMES[h.b].egg[0], '#ffffff'], 3, fxConf);
       ui.hint(`Тыкай по яйцу! ${h.taps}/3`);
@@ -423,6 +588,7 @@ function hatchTap() {
 }
 function openEgg() {
   const h = hatch; SFX.open();
+  M.eggFxOff(egg); for (const x of h.ex) M.eggFxOff(x.egg);
   h.halves = M.splitEgg(egg);
   h.topV = new THREE.Vector3(h.camDir.z * 1.5, 5, -h.camDir.x * 1.5);
   const sil = { b: h.b, i: h.i < 0 ? 0 : h.i, r: h.r === 4 ? 0 : h.r };
@@ -508,7 +674,7 @@ function finishReveal() {
   setTimeout(() => {
     if (mode !== 'reveal') return;
     mode = 'result';
-    if (h.ex.length) { ui.resultMulti([h, ...h.ex].map(x => ({ p: x.final, n: x.n })), { b: h.b, free: D.penCap(S.pen) - S.pets.length }, endMulti); return; }
+    if (h.ex.length) { ui.resultMulti([h, ...h.ex].map(x => ({ p: x.final, n: x.n })), { b: h.ex.every(x => x.b === h.b) ? h.b : -1, free: D.penCap(S.pen) - S.pets.length }, endMulti); return; }
     const full = S.pets.length >= D.penCap(S.pen);
     let weak = -1; if (full) { weak = 0; S.pets.forEach((p, j) => { if (D.petIncome(p) < D.petIncome(S.pets[weak])) weak = j; }); }
     ui.result(h.final, { n: h.n, luck: totalLuck(), full, weak: weak >= 0 ? S.pets[weak] : null, invFull: false, invSlotsFull: S.inv.length >= INV_SLOTS }, choice => endHatch(choice, weak));
@@ -516,6 +682,7 @@ function finishReveal() {
 }
 function endHatch(choice, weak) {
   const h = hatch;
+  dropEggs(h.eggIds);
   if (choice === 'keep' || choice === 'replace') {
     // заменить: слабый питомец из загона уходит в инвентарь (а если там нет места — в рюкзак)
     if (choice === 'replace' && weak >= 0) {
@@ -542,6 +709,7 @@ function endHatch(choice, weak) {
 // бросок 3 или 10 яиц: «Лучших — в загон» (слабые из загона уходят в инвентарь) или «Все — в инвентарь»
 function endMulti(choice) {
   const h = hatch; if (!h) return;
+  dropEggs(h.eggIds);
   const P = W.plots[me.plot], fresh = new Set(), flyers = [], cnt = { pen: 0, inv: 0, bag: 0, out: 0 };
   const all = [h, ...h.ex].sort((x, y) => D.petIncome(y.final) - D.petIncome(x.final));
   for (const x of all) {
@@ -581,7 +749,7 @@ function cleanupHatch() {
 function updateHatch(dt) {
   const h = hatch; if (!h) return;
   h.t += dt;
-  if (egg && (mode === 'land' || mode === 'crack')) {
+  if (egg && (mode === 'land' || mode === 'crack' || mode === 'eggs')) {
     h.bounce = Math.max(0, h.bounce - dt * 4);
     const s = 1.25 * (mode === 'land' ? Math.min(1, 0.6 + h.t * 1.5) : 1);
     egg.scale.set(s * (1 + h.bounce * 0.12), s * (1 - h.bounce * 0.1), s * (1 + h.bounce * 0.12));
@@ -737,6 +905,8 @@ function onTap(x, y) {
   for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
   if (EV && EV.wheelHere() && ray.intersectObject(EV.wheelObj(), true).length) { goToStall('wheel'); return; }
   for (const bd of BOARDS) if (ray.intersectObject(W.boards[bd.kind], true).length) { SFX.click(); ui.openRecords(bd.kind); return; }
+  const he = ray.intersectObject(penEggG, true)[0];
+  if (he) { let o = he.object; while (o && !(o.userData && o.userData.e)) o = o.parent; if (o) { const e = o.userData.e; if (eggReady(e)) hatchPenEgg(e.id); else ui.toast('Яйцо ещё не готово: осталось ' + D.fmtLeft(e.t0 + e.dur - Date.now())); } }
 }
 const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.x, 0, st.z + st.d / 2 + 1.4)]));
 // подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
@@ -795,7 +965,7 @@ function updateCamera(dt) {
     tl = egg.position.clone().add(new THREE.Vector3(0, 0.4, 0));
     tp = tl.clone().add(new THREE.Vector3(Math.sin(cam.yaw) * 8, -2.6, Math.cos(cam.yaw) * 8)); if (tp.y < 1.2) tp.y = 1.2;
     k = fly.t < 0.25 ? Math.max(k, fly.t * 4) : 1;
-  } else if (hatch && (mode === 'land' || mode === 'crack' || mode === 'reveal' || mode === 'result')) {
+  } else if (hatch && (mode === 'land' || mode === 'crack' || mode === 'reveal' || mode === 'result' || mode === 'eggs')) {
     // 3 или 10 яиц: камера дальше и выше, смотрит в середину рядов
     const ck = hatch.camK || 1, base = hatch.center || hatch.at;
     let zg = Math.max(1, hatch.gNow || 1); if (hatch.ex) for (const x of hatch.ex) zg = Math.max(zg, Math.min(2.2, x.gNow || 1));
@@ -803,7 +973,7 @@ function updateCamera(dt) {
     tp = base.clone().addScaledVector(hatch.camDir, 4.4 * (0.35 + 0.65 * zg) * ck).add(new THREE.Vector3(0, 2.0 * (0.4 + 0.6 * zg) * (1 + (ck - 1) * 0.9), 0));
     if (innerHeight > innerWidth) tp.addScaledVector(hatch.camDir, 1.6 * ck);
     // телефон боком: карточка справа, поэтому питомца показываем левее
-    if (mode === 'result' && ck > 1 && ui.resEl) { // 3 или 10 питомцев: карточка справа на любом экране — ряды в середине свободной части
+    if (((mode === 'result' && ck > 1) || mode === 'eggs') && ui.resEl) { // 3 или 10 питомцев: карточка справа на любом экране — ряды в середине свободной части
       const f = tl.clone().sub(tp).setY(0).normalize(), right = new THREE.Vector3(-f.z, 0, f.x);
       const sh = 0.85 * (ui.resEl.offsetWidth + 12) / innerWidth * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * tp.distanceTo(tl);
       tp.addScaledVector(right, sh); tl.addScaledVector(right, sh);
@@ -1235,7 +1405,7 @@ const G = {
   },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
-  startCharge, releaseCharge, hatchTap, eggCount, eggOwned, setEggN, buyMulti, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
+  startCharge, releaseCharge, hatchTap, hatchPenEgg, hatchAllReady, eggReady, EGG_MAX, get eggFly() { return !!eggFly; }, eggCount, eggOwned, setEggN, buyMulti, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
 // глобальные вайпы (огонь и снег) и колесо фортуны
@@ -1253,6 +1423,7 @@ window.G = G; G.ui = ui; G.cam = cam; G.W = W;
   }
 }
 refreshPlots();
+syncPenEggs();
 // при входе — экран выбора аккаунта (если уже кто-то играл); новый аккаунт — сразу «придумай ник»
 {
   let skip = false; try { skip = sessionStorage.getItem('eggtoss.skipacc') === '1'; sessionStorage.removeItem('eggtoss.skipacc'); } catch (e) { }
@@ -1307,6 +1478,8 @@ function step(dt) {
   }
   if (mode === 'fly') updateFly(dt);
   updateHatch(dt);
+  updateEggFly(dt);
+  updatePenEggs(dt);
   if (mode !== 'fly') trail.update(dt, _v, false);
   // деньги от питомцев
   const inc = income(); S.coins += inc * dt;

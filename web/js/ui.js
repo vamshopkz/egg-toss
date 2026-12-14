@@ -1,10 +1,11 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.12.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.12.0';
-import { trailPreview } from './trails.js?v=1.12.0';
-import { SFX } from './sfx.js?v=1.12.0';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.12.0';
-import { openBook } from './book.js?v=1.12.0';
+import * as D from './data.js?v=1.13.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.13.0';
+import { trailPreview } from './trails.js?v=1.13.0';
+import { SFX } from './sfx.js?v=1.13.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.13.0';
+import { openBook } from './book.js?v=1.13.0';
+import { CHANGELOG, fmtDay, sizeLevel } from './changelog.js?v=1.13.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -31,6 +32,8 @@ export const IC = {
   trophy: '<svg class="ic" viewBox="0 0 32 32"><path d="M9 4h14v7a7 7 0 0 1-14 0z" fill="#ffcc33"/><path d="M9 7H4c0 5 3 7 5 7M23 7h5c0 5-3 7-5 7" stroke="#ffcc33" stroke-width="2.5" fill="none"/><rect x="14" y="17" width="4" height="6" fill="#e0a100"/><rect x="9" y="23" width="14" height="5" rx="2" fill="#e0a100"/></svg>',
   swap: '<svg class="ic" viewBox="0 0 32 32"><path d="M6 11h17M18 5l6 6-6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 21H9M14 15l-6 6 6 6" stroke="#fff" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   book: '<svg class="ic" viewBox="0 0 32 32"><path d="M16 8C12 5 7 5 3 6.5V26c4-1.5 9-1.5 13 1.5z" fill="#fff"/><path d="M16 8c4-3 9-3 13-1.5V26c-4-1.5-9-1.5-13 1.5z" fill="#fff4dc"/><path d="M16 8v19.5" stroke="#9a5a24" stroke-width="1.8"/><path d="M6 11.5c2.5-.7 5-.6 7 .3M6 15.5c2.5-.7 5-.6 7 .3M6 19.5c2.5-.7 5-.6 7 .3" stroke="#d9a46a" stroke-width="1.5" fill="none" stroke-linecap="round"/><path d="M22.5 10.6l1.4 2.8 3 .4-2.2 2.1.5 3-2.7-1.4-2.7 1.4.5-3-2.2-2.1 3-.4z" fill="#ffd23f" stroke="#e0a100" stroke-width=".9" stroke-linejoin="round"/></svg>',
+  news: '<svg class="ic" viewBox="0 0 32 32"><rect x="5" y="3" width="22" height="26" rx="4" fill="#fff"/><path d="M10 10h12M10 15.5h12M10 21h8" stroke="#ff8a1c" stroke-width="3" stroke-linecap="round"/><circle cx="25" cy="7" r="5.5" fill="#ff4a4a" stroke="#fff" stroke-width="2"/></svg>',
+  hourglass: '<svg class="ic" viewBox="0 0 32 32"><path d="M8 3.5h16M8 28.5h16" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M10 5c0 6.5 4.6 8.6 4.6 11S10 20.5 10 27h12c0-6.5-4.6-8.6-4.6-11S22 11.5 22 5z" fill="#fff"/><path d="M12.6 25.6c1-2.8 2.8-3.8 3.4-5.6.6 1.8 2.4 2.8 3.4 5.6z" fill="#ffcc33"/><path d="M12.3 7.4h7.4c-.7 2.2-2.2 3.3-3.7 4.6-1.5-1.3-3-2.4-3.7-4.6z" fill="#ffcc33"/></svg>',
   globe: '<svg class="ic" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="none" stroke="#fff" stroke-width="3"/><ellipse cx="16" cy="16" rx="6" ry="13" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M3 16h26M6 9h20M6 23h20" stroke="#fff" stroke-width="2.5"/></svg>',
 };
 // значок яиц для выбора «сколько бросать»: 1, 3 или 10 (горкой)
@@ -80,7 +83,10 @@ export class UI {
     // прокачка — наверху рядом с книгой, стрелочка вверх («!» — когда хватает денег)
     this.upg = el('button', 'btn rbtn upgbtn', IC.up); this.upg.title = 'Прокачка';
     this.upg.onclick = tog('upg', () => this.openUpgrades());
-    this.tr.append(this.upg, bBook, bSrv, bPets, bSet);
+    // яйца в загоне: кнопка с часами появляется, только когда есть яйца с таймером («!» — какое-то яйцо готово)
+    this.eggBtn = el('button', 'btn teal rbtn eggtbtn', IC.hourglass + '<b class="ecnt"></b>'); this.eggBtn.title = 'Яйца в загоне';
+    this.eggBtn.onclick = tog('eggs', () => this.openEggs()); this.eggBtn.style.display = 'none';
+    this.tr.append(this.eggBtn, this.upg, bBook, bSrv, bPets, bSet);
     // подарки за дни и за время теперь открываются на «Горе подарков» (слева за ларьком следов), кнопок на экране нет
     this.setBtn = bSet;
     G.net.onServers = () => { const f = document.querySelector('.addsrv .set-row'); if (this.srvList && (!f || f.style.display === 'none')) this.srvList(); };
@@ -141,6 +147,10 @@ export class UI {
     if (luck) this.sLuck.lastChild.textContent = '+' + Math.round(luck * 100) + '% удачи';
     const can = (S.pen < D.PEN_MAX && S.coins >= D.PEN_COST[S.pen]) || (S.tm < D.TM_MAX && S.coins >= D.TM_COST[S.tm]);
     this.upg.classList.toggle('can', can);
+    { const ne = S.eggs.length; this.eggBtn.style.display = ne ? '' : 'none';
+      if (ne) { this.eggBtn.querySelector('.ecnt').textContent = ne; this.eggBtn.classList.toggle('can', S.eggs.some(e => G.eggReady(e))); } }
+    // ширина кнопок справа сверху: между ними и цифрами слева встаёт надпись сервера и полоска вайпа
+    { const w = this.tr.offsetWidth; if (w && w !== this.trw) { this.trw = w; document.documentElement.style.setProperty('--trw', w + 'px'); } }
     { const N = G.eggCount(), xn = this.thr.querySelector('.xn'); xn.textContent = N > 1 ? '×' + N : ''; xn.style.display = N > 1 ? '' : 'none'; }
     const m = G.mode, busy = m !== 'idle' && m !== 'charge';
     this.bar.style.display = busy || G.afk ? 'none' : '';
@@ -363,7 +373,7 @@ export class UI {
     list = list.slice().sort((a, c) => D.petIncome(c.p) - D.petIncome(a.p)); // самые доходные — первыми
     const N = list.length, sum = list.reduce((a, x) => a + D.petIncome(x.p), 0), bestN = Math.max(...list.map(x => x.n));
     const r = el('div', 'result multi');
-    r.innerHTML = `<div class="nm">${N} ${D.petsWord(N)} · ${esc(D.BIOMES[o.b].name)} яйцо</div><div class="rows"><span>Доход всех: <b>+${D.fmt(sum)}/с</b></span><span>Лучшее число: <b>${D.fmt(bestN)}</b></span></div>`;
+    r.innerHTML = `<div class="nm">${N} ${D.petsWord(N)}${o.b >= 0 ? ' · ' + esc(D.BIOMES[o.b].name) + ' яйцо' : ''}</div><div class="rows"><span>Доход всех: <b>+${D.fmt(sum)}/с</b></span><span>Лучшее число: <b>${D.fmt(bestN)}</b></span></div>`;
     const g = el('div', 'mres' + (N > 3 ? ' many' : ''));
     for (const { p } of list) {
       const c = el('div', 'mini r' + p.r), img = el('img'); petThumb(p, img);
@@ -379,6 +389,98 @@ export class UI {
     bt.append(k, iv);
     r.append(g, info, bt);
     document.body.append(r); this.resEl = r;
+  }
+
+  // ---------- яйцо упало: эффект и «В загон» ----------
+  eggCard(list, cb) {
+    const N = list.length, sameB = list.every(x => x.b === list[0].b);
+    const r = el('div', 'result multi eggcard' + (N === 1 ? ' one' : N > 3 ? ' many' : ''));
+    r.innerHTML = `<div class="nm">${N > 1 ? `${N} ${D.eggsWord(N)}` + (sameB ? ' · ' : '') : ''}${sameB ? esc(D.BIOMES[list[0].b].name) + ' яйцо' : ''}</div>`;
+    const g = el('div', 'egrid' + (N > 3 ? ' many' : ''));
+    for (const x of list) {
+      const c = el('div', 'ecell r' + x.r + (x.a >= 0 ? ' au' : ''));
+      const ic = el('div', 'eic'); ic.append(eggIcon(x.b, 56, 72)); c.append(ic);
+      c.append(el('div', 'efx', esc(EFX[x.r])));
+      if (x.a >= 0) c.append(el('div', 'eau', N > 3 ? 'Аура' : 'Эффект ауры'));
+      c.append(el('div', 'etm', IC.hourglass + '<span>' + D.fmtLeft(x.dur) + '</span>'));
+      g.append(c);
+    }
+    const info = el('div', 'info', (N > 1 ? 'Положи яйца в загон — там пойдёт таймер.' : 'Положи яйцо в загон — там пойдёт таймер.') + ' Чем реже питомец внутри, тем дольше ждать. Время вышло — жми «Готово» и вылупляй!');
+    const bt = el('div', 'btns');
+    const k = el('button', 'btn', IC.egg + (N > 1 ? 'Все — в загон!' : 'В загон!'));
+    k.onclick = () => { SFX.click(); r.remove(); this.resEl = null; cb(); };
+    bt.append(k); r.append(g, info, bt);
+    document.body.append(r); this.resEl = r;
+  }
+  // над яйцами в загоне: сколько осталось, у готовых — кнопка «Готово»
+  penTags(tags) {
+    if (!this.tagBox) { this.tagBox = el('div', 'etags'); document.body.append(this.tagBox); this.tagEls = new Map(); }
+    const seen = new Set(), put = [];
+    tags.forEach((t, k) => {
+      if (t.y < 64 || t.y > innerHeight - 20) return; // не под кнопками сверху
+      if (put.some(p => Math.abs(p.x - t.x) < 74 && Math.abs(p.y - t.y) < 30)) return;
+      put.push(t);
+      let o = this.tagEls.get(t.id);
+      if (!o) {
+        const d = el('div', 'etag r' + t.r), s = el('span', 'ett'), b = el('button', 'btn etbtn', 'Готово');
+        b.addEventListener('pointerdown', e => e.stopPropagation());
+        b.onclick = () => { SFX.click(); this.G.hatchPenEgg(t.id); };
+        d.append(s, b); this.tagBox.append(d);
+        o = { d, s, txt: '', rd: null }; this.tagEls.set(t.id, o);
+      }
+      seen.add(t.id);
+      const rd = t.left <= 0;
+      if (rd !== o.rd) { o.rd = rd; o.d.classList.toggle('ready', rd); }
+      if (!rd) { const tx = D.fmtLeft(t.left); if (tx !== o.txt) { o.txt = tx; o.s.innerHTML = IC.hourglass + tx; } }
+      o.d.style.transform = `translate(${Math.round(t.x)}px, ${Math.round(t.y)}px) translate(-50%, -100%)`;
+      o.d.style.zIndex = String(100 - put.length); o.d.style.display = '';
+    });
+    for (const [id, o] of this.tagEls) {
+      if (seen.has(id)) continue;
+      if (this.G.S.eggs.some(e => e.id === id)) o.d.style.display = 'none'; else { o.d.remove(); this.tagEls.delete(id); }
+    }
+  }
+  // кнопка с часами: все яйца в загоне — сколько осталось, у готовых «Готово»
+  openEggs() {
+    const G = this.G, S = G.S;
+    this.sideNext = 'eggs';
+    const b = this.open('Яйца в загоне', 'teal', null);
+    let sig = null, rows = [];
+    const build = (list, readyN) => {
+      b.innerHTML = ''; rows = [];
+      if (!list.length) { b.append(el('div', 'info', 'Яиц пока нет. Брось яйцо и положи его в загон — тут появится таймер.')); return; }
+      b.append(el('div', 'info', `Яиц в загоне: ${list.length} из ${G.EGG_MAX}. Чем реже питомец внутри, тем дольше таймер.`));
+      if (readyN > 1) {
+        const all = el('button', 'btn eall', `Вылупить все готовые (${Math.min(10, readyN)})`);
+        all.onclick = () => { SFX.click(); G.hatchAllReady(); }; b.append(all);
+        if (readyN > 10) b.append(el('div', 'info', 'За раз вылупляется не больше 10 яиц.'));
+      }
+      for (const e of list) {
+        const row = el('div', 'erow r' + e.r + (e.final && e.final.a >= 0 ? ' au' : ''));
+        const ic = el('div', 'eic'); ic.append(eggIcon(e.b, 44, 56));
+        const mid = el('div', 'emid');
+        mid.append(el('b', '', esc(D.BIOMES[e.b].name) + ' яйцо'));
+        const fx = el('div', 'efxs'); fx.append(el('span', 'efx', esc(EFX[e.r]))); if (e.final && e.final.a >= 0) fx.append(el('span', 'eau', 'Аура')); mid.append(fx);
+        const right = el('div', 'eright'), bar = el('div', 'ebar', '<b></b>'), tm = el('div', 'etime');
+        const go = el('button', 'btn etbtn', 'Готово'); go.onclick = () => { SFX.click(); G.hatchPenEgg(e.id); };
+        right.append(tm, bar, go);
+        row.append(ic, mid, right); b.append(row);
+        rows.push({ e, row, bar: bar.firstChild, tm });
+      }
+    };
+    const draw = () => {
+      const now = Date.now(), list = S.eggs.slice().sort((a, c) => (a.t0 + a.dur) - (c.t0 + c.dur));
+      const readyN = list.filter(e => G.eggReady(e, now)).length;
+      const s2 = list.map(e => e.id + (G.eggReady(e, now) ? '+' : '')).join(',');
+      if (s2 !== sig) { sig = s2; build(list, readyN); }
+      for (const x of rows) {
+        const left = x.e.t0 + x.e.dur - now, rd = left <= 0;
+        x.row.classList.toggle('ready', rd);
+        x.bar.style.width = Math.min(100, Math.max(2, (1 - left / x.e.dur) * 100)) + '%';
+        x.tm.textContent = rd ? 'Готово!' : 'осталось ' + D.fmtLeft(left);
+      }
+    };
+    draw(); this.refreshers.push(draw);
   }
 
   // ---------- окна ----------
@@ -1083,6 +1185,8 @@ export class UI {
           up.append(cb);
         }
         b.append(up);
+        // все обновления игры: старые, новые, топовые, грандиозные
+        const ul = el('button', 'btn orange updbtn', IC.news + '<span>Обновления</span>'); ul.onclick = () => { SFX.click(); this.openUpdates(); }; b.append(ul);
         const r1 = el('div', 'set-row'); r1.append(el('label', '', 'Ник:'));
         const inp = el('input', 'inp'); inp.value = S.name; inp.maxLength = 16;
         const ok = el('button', 'btn', 'Сохранить');
@@ -1116,7 +1220,58 @@ export class UI {
       fill();
     });
   }
+
+  // ---------- все обновления игры ----------
+  // Все — по дням, сверху новые; Старые — от первого к новым; Новые — от нового к старым;
+  // Топовые — самые классные сверху; Грандиозные — самые большие сверху (неважно, старые или новые)
+  openUpdates(tab = 'all') {
+    this.sideNext = 'upd';
+    const tabs = el('div', 'tabs updtabs'), tb = {};
+    for (const [k, w] of [['all', 'Все'], ['old', 'Старые'], ['new', 'Новые'], ['top', 'Топовые'], ['grand', 'Грандиозные']]) {
+      const t = el('button', 'tab t-' + k, w); t.onclick = () => { SFX.click(); show(k); }; tabs.append(t); tb[k] = t;
+    }
+    const b = this.open('Обновления', 'orange', null, tabs);
+    const maxSize = Math.max(...CHANGELOG.map(u => u.size));
+    const card = (u, k, j) => {
+      const c = el('div', 'ucl' + (u.v === D.VERSION ? ' cur' : ''));
+      const h = el('div', 'uh');
+      if (k === 'top' || k === 'grand') h.append(el('span', 'urk', '№' + (j + 1)));
+      h.append(el('span', 'uv', u.v), el('b', 'ut', esc(u.title)));
+      c.append(h);
+      const m = el('div', 'um');
+      m.append(el('span', 'ud', fmtDay(u.d) + (u.tm ? ', ' + u.tm : '')));
+      if (u.v === D.VERSION) m.append(el('span', 'ub now', 'Сейчас у тебя'));
+      if (k === 'top' || u.top >= 9) {
+        const st = Math.round(u.top / 2);
+        m.append(el('span', 'ub top' + (u.top >= 9 ? ' hot' : ''), (u.top >= 9 ? 'ТОП ' : '') + '<i>' + '★'.repeat(st) + '</i><s>' + '★'.repeat(5 - st) + '</s>'));
+      }
+      const L = sizeLevel(u.size);
+      if (k === 'grand' || L.k >= 3) m.append(el('span', 'ub g' + L.k, esc(L.w)));
+      c.append(m);
+      if (k === 'grand') { const bar = el('div', 'ubar', '<b></b>'); bar.firstChild.style.width = Math.max(3, Math.sqrt(u.size / maxSize) * 100) + '%'; c.append(bar); }
+      const ul = el('ul'); for (const t of u.items) ul.append(el('li', '', esc(t))); c.append(ul);
+      return c;
+    };
+    const show = (k) => {
+      for (const x in tb) tb[x].classList.toggle('on', x === k);
+      b.innerHTML = ''; b.scrollTop = 0;
+      const note = { all: `Все обновления (${CHANGELOG.length}): сверху самые новые, по дням.`, old: 'От самого первого обновления к новым.', new: 'От самого нового обновления к старым.', top: 'Самые классные обновления, неважно, старые или новые. Сверху — самое крутое.', grand: 'Самые большие обновления, неважно, старые или новые. Сверху — самое огромное, внизу — совсем маленькие.' }[k];
+      b.append(el('div', 'info unote', note));
+      let list = CHANGELOG.slice().sort((a, c) => cmpV(c.v, a.v));
+      if (k === 'old') list.reverse();
+      if (k === 'top') list.sort((a, c) => c.top - a.top || cmpV(c.v, a.v));
+      if (k === 'grand') list.sort((a, c) => c.size - a.size);
+      let day = '';
+      list.forEach((u, j) => {
+        if (k === 'all' && u.d !== day) { day = u.d; b.append(el('div', 'uday', fmtDay(u.d))); }
+        b.append(card(u, k, j));
+      });
+    };
+    show(tab);
+  }
 }
+const EFX = ['Нет эффекта', 'Изумрудный эффект', 'Золотой эффект', 'Алмазный эффект', 'Радужный эффект'];
+const cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) - (y[k] || 0); return 0; };
 function shadeAura(A) { const c = A.c[0]; return c === '#ffffff' || c === '#fff36b' || c === '#ffffff' ? '#b8860b' : c; }
 function auraTag(A) { const t = el('div', 'auratag', `${esc(A.name)} +${D.fmt(A.bonus)}/с`); t.style.color = shadeAura(A); t.style.borderColor = A.c[0]; return t; }
 function fmtS(s) { return (Math.round(s * 10) / 10 + ' с').replace('.', ','); }

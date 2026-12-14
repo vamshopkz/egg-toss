@@ -1,8 +1,8 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
-import { SPIRITS } from './spirits.js?v=1.12.0';
+import { SPIRITS } from './spirits.js?v=1.13.0';
 
-export const VERSION = '1.12.0';
+export const VERSION = '1.13.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -538,6 +538,21 @@ export const sellPrice = p => Math.max(5, Math.round(petIncome(p) * 120));
 export const INV_SLOTS = 7; // клеток в инвентаре, остальное — в рюкзак
 // сколько яиц бросать за раз: 3 и 10 покупаются навсегда (выбор — на шкале броска)
 export const MULTI = [{ n: 1, cost: 0, w: '1 яйцо' }, { n: 3, cost: 20e6, w: '3 яйца' }, { n: 10, cost: 1e12, w: '10 яиц' }];
+export const eggsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'яйцо' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'яйца' : 'яиц';
+// сколько осталось до вылупления: 0:42, 4:05, 1:02:03
+export function fmtLeft(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = v => String(v).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`;
+}
+// сколько яйцо лежит в загоне до вылупления: чем реже питомец внутри, тем дольше
+// (обычный — около 20 секунд, редкий алмазный — до получаса и дольше, Админ Пэт — 30 минут; аура — ещё в полтора раза дольше)
+export function hatchTime(b, i, r, aura, luck = 0) {
+  if (r === 4) return 1800;
+  const P = Math.max(1e-12, petChance(i, luck) * chanceRarity(b, r, luck));
+  let s = 8 * Math.pow(1 / P, 0.4);
+  if (aura) s *= 1.5;
+  return Math.round(Math.max(10, Math.min(3600, s)));
+}
 export const petsWord = n => n % 10 === 1 && n % 100 !== 11 ? 'питомец' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'питомца' : 'питомцев';
 export function petName(p) {
   return petName0(p) + (p.fu > 1 ? ' ★' + p.fu : '');
