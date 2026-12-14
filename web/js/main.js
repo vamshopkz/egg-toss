@@ -1,15 +1,16 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.14.0';
-import * as M from './models.js?v=1.14.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.14.0';
-import { Particles, EggTrail } from './trails.js?v=1.14.0';
-import { Net, cleanName } from './net.js?v=1.14.0';
-import { UI } from './ui.js?v=1.14.0';
-import { SFX } from './sfx.js?v=1.14.0';
-import { tickFx } from './worldfx.js?v=1.14.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.14.0';
-import { createHouse, AUC_KEY, AUC_NAME, FLOORS, floorInfo, ADMIN_B } from './auction.js?v=1.14.0';
+import * as D from './data.js?v=1.15.0';
+import * as M from './models.js?v=1.15.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.15.0';
+import { Particles, EggTrail } from './trails.js?v=1.15.0';
+import { Net, cleanName } from './net.js?v=1.15.0';
+import { UI } from './ui.js?v=1.15.0';
+import { SFX } from './sfx.js?v=1.15.0';
+import { tickFx } from './worldfx.js?v=1.15.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.15.0';
+import { createHouse, AUC_KEY, AUC_NAME, FLOORS, floorInfo, ADMIN_B } from './auction.js?v=1.15.0';
+import { createArena, createFight, petPower, AR_KEY, AR_NAME, isArena, TEAM, PETS_MAX } from './arena.js?v=1.15.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -64,7 +65,7 @@ const otherTrail = new EggTrail(scene);
 const me = { obj: null, pos: new THREE.Vector3(), ry: 0, anim: 0, animT: 0, onTM: false, tmV: 0, tmCool: 0, plot: 1, walkTo: null, lastSent: 0, y: 0, vy: 0 };
 // прыжок
 function jump() {
-  if (me.y > 0.02 || (mode !== 'idle' && mode !== 'charge') || afk.on || ui.isOpen()) return;
+  if (me.y > 0.02 || (mode !== 'idle' && mode !== 'charge') || afk.on || ui.isOpen() || me.seated) return;
   if (me.onTM) leaveTM();
   me.vy = 9.5; SFX.tone(420, 0.15, 'triangle', 0.12, 1.8);
 }
@@ -259,6 +260,7 @@ function startCharge() {
   if (mode !== 'idle' || ui.isOpen()) return;
   SFX.unlock();
   if (aucOn) { ui.toast('В аукционе яйца не бросают. Выход — дверь на 1-м этаже'); return; }
+  if (arOn) { ui.toast('На арене яйца не бросают — здесь бои питомцами'); return; }
   if (S.eggs.length >= EGG_MAX) { ui.toast(`В загоне уже ${EGG_MAX} яиц. Сначала вылупи готовые!`, null, '#ffd23f'); return; }
   if (me.onTM) leaveTM();
   mode = 'charge'; charge.t = 0.0; charge.p = 0; charge.lock = false; me.walkTo = null;
@@ -479,7 +481,7 @@ function updatePenEggs(dt) {
     ui.toast(eggNews > 1 ? `Яйца готовы: ${eggNews}! Нажми «Готово»` : 'Яйцо готово! Нажми «Готово»', null, '#7dffb0'); SFX.coin();
     eggNews = 0; eggNewsT = now;
   }
-  const tags = [], show = !aucOn && (mode === 'idle' || mode === 'charge') && !afk.on && !ui.resEl && !ui.accEl && !(ui.sheet && ui.sheet.classList.contains('full'));
+  const tags = [], show = !aucOn && !arOn && (mode === 'idle' || mode === 'charge') && !afk.on && !ui.resEl && !ui.accEl && !(ui.sheet && ui.sheet.classList.contains('full'));
   for (const [id, o] of penEggObjs) {
     const e = o.userData.e, rd = eggReady(e, now); o.userData.ph += dt;
     const ph = o.userData.ph;
@@ -497,6 +499,7 @@ function eggPos(e) { const o = penEggObjs.get(e.id), v = new THREE.Vector3(); if
 const eggFields = e => ({ b: e.b, i: e.i, n: e.n, r: e.r, final: e.final, nums: e.nums, sz: e.sz });
 function readyToHatch() {
   if (aucOn) { ui.toast('Яйца вылупляются у твоего загона. Выйди из аукциона — дверь на 1-м этаже'); return false; }
+  if (arOn) { ui.toast('Яйца вылупляются у твоего загона. Выйди с арены — ворота «Выход»'); return false; }
   if (mode === 'charge' && !charge.lock) { mode = 'idle'; ui.meter(false); }
   if (mode !== 'idle') { ui.toast('Сначала закончи с этим яйцом'); return false; }
   if (afk.on) setAfk(false);
@@ -823,6 +826,7 @@ function burst(pos, n, colors, sp = 4, sys = fxSpark) {
 // ---------- столкновения ----------
 function collide(p, r = 0.45) {
   if (aucOn && house) { house.collide(p, r); return; }
+  if (arOn && arena) { arena.collide(p, r); return; }
   // загон — четыре стенки, в стенке к табличке есть вход (через него можно зайти к питомцам)
   const box = (x, z, hx, hz) => { const dx = p.x - x, dz = p.z - z, ox = hx + r - Math.abs(dx), oz = hz + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } };
   for (const P of W.plots) {
@@ -906,6 +910,7 @@ function onTap(x, y) {
   if (mode === 'crack' || mode === 'reveal') { hatchTap(); return; }
   if (mode !== 'idle') return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  if (arOn) return;
   if (aucOn && house) { const h = house.pick(ray); if (h) { if (h.k === 'ped') { SFX.click(); ui.openAuction({ p: h.p }); } else goToStall(h.k); } return; }
   for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
   if (EV && EV.wheelHere() && ray.intersectObject(EV.wheelObj(), true).length) { goToStall('wheel'); return; }
@@ -917,6 +922,7 @@ const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.
 // подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
 function goToStall(key = 'trail') {
   if (me.onTM) leaveTM();
+  if (key === 'arexit') { if (!arOn || !arena) return; const spot = arena.spot('exit'); const go = () => { me.walkTo = null; SFX.click(); leaveArena(); }; if (me.pos.distanceTo(spot) < 2) { go(); return; } me.walkTo = spot; me.walkCb = go; return; }
   if (key === 'auc' || key === 'lift' || key === 'exit') { // в доме аукциона: стойка, лифт, выход
     if (!aucOn || !house) return;
     const spot = house.spot(key === 'auc' ? 'desk' : key);
@@ -937,6 +943,7 @@ function goToStall(key = 'trail') {
 function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else if (key === 'gift') ui.openGifts(); else ui.openShop(); }
 function nearStall() {
   if (aucOn) return house ? house.near(me.pos) : null;
+  if (arOn) return arena && !me.seated ? arena.near(me.pos) : null;
   for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key;
   if (EV && EV.wheelHere() && Math.hypot(me.pos.x - EV.wheelPos.x, me.pos.z - EV.wheelPos.z) < 6) return 'wheel';
   return null;
@@ -995,11 +1002,18 @@ function updateCamera(dt) {
       tp.addScaledVector(right, 1.4 * zg); tl.addScaledVector(right, 1.4 * zg);
     }
     k = 1 - Math.exp(-dt * 4);
+  } else if (arOn && arena && ((fight && ar && (ar.phase === 'fight' || ar.phase === 'wait')) || me.seated)) {
+    // на лавочке и в бою: вид сверху на всю арену со своей стороны
+    const mine = myArEntry(), sz = mine && mine.tm === 1 ? 1 : -1;
+    tl = arena.center.clone().add(new THREE.Vector3(0, 0.3, sz * 1.5));
+    tp = arena.center.clone().add(new THREE.Vector3(0, innerHeight > innerWidth ? 17 : 11.5, sz * (innerHeight > innerWidth ? 19 : 16.5)));
+    k = 1 - Math.exp(-dt * 3);
   } else {
     tl = me.pos.clone().add(new THREE.Vector3(0, 1.3 + (me.gy || 0), 0));
     const d = cam.dist * (innerHeight > innerWidth ? 1.25 : 1);
     tp = tl.clone().add(new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, Math.sin(cam.pitch) * d, Math.cos(cam.yaw) * Math.cos(cam.pitch) * d));
     if (aucOn && house) house.clampCam(tp, tl); // в доме камера не уходит за стены
+    if (arOn && arena) arena.clampCam(tp, tl);
   }
   if (!camInit) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
   camPos.lerp(tp, k); camLook.lerp(tl, k);
@@ -1014,16 +1028,17 @@ const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p
 // [b, i, r, размер×100, аура+1, аура2+1, прибавка слияния, сколько слито] → питомец
 const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; const au2 = (a[5] | 0) - 1; if (au2 >= 0 && au2 < D.AURAS.length) p.a2 = au2; const f = +a[6]; if (f && isFinite(f)) p.f = f; const fu = a[7] | 0; if (fu > 1) p.fu = Math.min(9999, fu); return p; };
 function packPets() { return S.pets.slice(0, 64).map(packPet); }
-function sendState() { net.send({ t: 'S', n: S.name, pl: aucOn ? -1 : me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
+function sendState() { net.send({ t: 'S', n: S.name, pl: aucOn || arOn ? -1 : me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
 function myServer() { return net.server; }
 // имя сервера: 0..4 — обычные, 'c-…' — добавил кто-то из игроков
 function serverName(k) {
   if (k === AUC_KEY) return AUC_NAME;
+  if (isArena(k)) return AR_NAME;
   if (typeof k === 'number') return D.SERVERS[k] || 'Сервер';
   const w = WIPE_SERVERS.find(x => x.key === k); if (w) return w.name;
   const c = net.custom[k]; return c ? c.name : 'Сервер игрока';
 }
-const okServer = k => k === AUC_KEY || (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k)) || (wipeKindOf(k) > 0 && wipeOpen());
+const okServer = k => k === AUC_KEY || k === AR_KEY || (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k)) || (wipeKindOf(k) > 0 && wipeOpen());
 if (S.server !== 'auto' && S.server !== -1 && !okServer(S.server)) S.server = 'auto';
 if (!Array.isArray(S.myServers)) S.myServers = [];
 function publishServer(name) {
@@ -1037,21 +1052,24 @@ function publishServer(name) {
 }
 function removeServer(id) { net.removeServer(id); S.myServers = S.myServers.filter(x => x !== id); save(); if (net.server === id) joinServer(0); }
 function joinServer(k) {
-  if (k === AUC_KEY && !aucOn && mode !== 'idle' && mode !== 'charge') { ui.toast('Сначала закончи с яйцом'); return; }
+  const toPlace = k === AUC_KEY ? 'auc' : isArena(k) ? 'arena' : null;
+  if (toPlace && !aucOn && !arOn && mode !== 'idle' && mode !== 'charge') { ui.toast('Сначала закончи с яйцом'); return; }
   if (k === AUC_KEY && S.server !== AUC_KEY) S.aucBack = S.server; // куда вернуться из аукциона
+  if (toPlace === 'arena' && !isArena(S.server)) S.arBack = S.server; // куда вернуться с арены
+  if (ar && ar.isHost && net.server !== null) net.send({ t: 'AX', bid: ar.bid }); // уходим со своей арены — бой отменяется
   S.server = k; save();
-  net.join(k === -1 ? null : k);
+  net.join(k === -1 ? null : k === AR_KEY ? 'ar-' + S.id : k);
   if (EV) EV.setServer(wipeKindOf(k));
   for (const [id, o] of others) removeOther(id);
-  setAuc(k === AUC_KEY);
-  plotTimer = aucOn ? 0 : 1.6; // подождать, кто где стоит, потом выбрать загон
+  setPlace(toPlace);
+  plotTimer = toPlace ? 0 : 1.6; // подождать, кто где стоит, потом выбрать загон
   refreshPlots();
-  if (aucOn) { sendState(); return; }
+  if (toPlace) { sendState(); return; }
   if (k !== -1) ui.toast(`${serverName(k)}: ищем свободный загон…`);
   else { ui.toast('Играешь один'); if (me.plot !== 1) { me.plot = 1; spawnAtPlot(); refreshPlots(); } }
 }
 function pickPlot() {
-  if (aucOn) return;
+  if (aucOn || arOn) return;
   const taken = new Set(); for (const o of others.values()) if (o.plot >= 0) taken.add(o.plot);
   if (!taken.has(me.plot)) return;
   const order = [1, 0, 2, 4, 3, 5].filter(k => !taken.has(k));
@@ -1060,24 +1078,34 @@ function pickPlot() {
   ui.toast(`Твой загон №${me.plot + 1}`);
 }
 // ---------- аукцион: отдельный сервер, но ты не у загонов, а в доме на 101 этаж ----------
-let house = null, aucOn = false;
-function setAuc(on) {
-  if (on === aucOn) return;
-  aucOn = on; document.body.classList.toggle('auc', on);
+let house = null, aucOn = false, arena = null, arOn = false;
+// где сейчас герой: null — у загонов, 'auc' — в доме аукциона, 'arena' — на арене
+function setPlace(pl) {
+  const cur = aucOn ? 'auc' : arOn ? 'arena' : null;
+  if ((pl || null) === cur) { if (pl === 'arena') arReset(); return; }
+  aucOn = pl === 'auc'; arOn = pl === 'arena';
+  document.body.classList.toggle('auc', aucOn); document.body.classList.toggle('arena', arOn);
   if (mode === 'charge') { mode = 'idle'; ui.meter(false); }
   if (afk.on) setAfk(false);
   if (me.onTM) leaveTM();
-  me.walkTo = null; camInit = false;
-  if (on) {
+  me.walkTo = null; camInit = false; me.y = 0; me.vy = 0;
+  arReset();
+  if (house) house.g.visible = aucOn;
+  if (aucOn) {
     if (!house) house = createHouse(scene);
     house.g.visible = true; house.setFloor(1);
-    me.pos.copy(house.spot('spawn')); me.y = 0; me.vy = 0; me.ry = Math.PI; cam.yaw = 0; cam.pitch = 0.3;
+    me.pos.copy(house.spot('spawn')); me.ry = Math.PI; cam.yaw = 0; cam.pitch = 0.3;
     ui.toast('Ты в доме аукциона! Подойди к стойке — там продаются все питомцы. Лифт на другие этажи — слева', 'big', '#ffd23f');
-  } else {
-    if (house) house.g.visible = false;
-    spawnAtPlot();
   }
-  syncPenEggs(); ui.update();
+  if (arena) arena.show(arOn);
+  if (arOn) {
+    if (!arena) arena = createArena(scene);
+    arena.show(true);
+    me.pos.copy(arena.spot('spawn')); me.ry = Math.PI; cam.yaw = 0; cam.pitch = 0.32;
+    ui.toast(net.server === 'ar-' + S.id ? 'Ты на своей арене! Наверху выбери бой: 1×1, 2×2, 3×3 или 4×4' : 'Ты на арене! Выбери питомцев для боя', 'big', '#ffd23f');
+  }
+  if (!aucOn && !arOn) spawnAtPlot();
+  syncPenEggs(); ui.update(); ui.arStatus();
 }
 function goFloor(f) {
   if (!aucOn || !house) return;
@@ -1108,10 +1136,224 @@ function aucBuy(p) {
   SFX.coin();
   return { ok: true, where, price, p: q };
 }
+// ---------- арена: бои питомцами ----------
+// ar — текущий бой: кто в какой команде, кто выбрал питомцев и сел на лавочку. Хозяин арены всё решает и рассылает.
+let ar = null, fight = null, arT = 0, arInv = null;
+const BOT_NAMES = ['Бот Пушок', 'Бот Шарик', 'Бот Бублик', 'Бот Кнопка', 'Бот Пончик', 'Бот Зефир', 'Бот Барсик'];
+const myArEntry = () => ar ? ar.roster.find(r => r.id === S.id) || null : null;
+function arCleanupFight() { if (fight) { fight.dispose(); fight = null; } }
+function arReset() {
+  arCleanupFight(); ar = null; me.seated = false;
+  if (arena) { arena.path(null); arena.syncBots([]); }
+  ui.arStatus();
+}
+function freeSeat(tm) { const used = new Set(ar.roster.filter(r => r.tm === tm).map(r => r.seat)); for (let k = 0; k < ar.N; k++) if (!used.has(k)) return k; return -1; }
+// кнопки 1×1 … 4×4: новый бой на своей арене
+function arNew(N) {
+  if (!arOn) return 'far';
+  if (ar && !ar.isHost) { ui.toast('Ты сейчас в чужом бою'); return 'busy'; }
+  if (ar && ar.phase === 'fight') return 'busy';
+  if (ar && ar.N === N && ar.phase === 'lobby') { ui.openArPick(); return 'ok'; }
+  if (ar) net.send({ t: 'AX', bid: ar.bid });
+  arCleanupFight(); me.seated = false;
+  ar = { bid: rid(), N, host: S.id, isHost: true, phase: 'lobby', t0: Date.now(), roster: [{ id: S.id, n: S.name, sh: S.shirt, tm: 0, seat: 0, st: 'ok' }], myPets: null, seated: false };
+  arSend(); ui.openArPick();
+  return 'ok';
+}
+function arInvite(id, tm) {
+  if (!ar || !ar.isHost || ar.phase !== 'lobby') return 'no';
+  if (ar.roster.some(r => r.id === id)) return 'have';
+  const seat = freeSeat(tm); if (seat < 0) return 'full';
+  const h = net.hb[id];
+  ar.roster.push({ id, n: h ? h.n : 'Игрок', sh: '#9aa1b2', tm, seat, st: 'wait', at: Date.now() });
+  net.sendTo(id, { t: 'inv', bid: ar.bid, N: ar.N, tm, hn: S.name });
+  SFX.click(); arSend();
+  return 'ok';
+}
+// бот: сразу сидит на лавочке, питомцы примерно как у тебя
+function botPets() {
+  const mine = [...S.pets, ...S.inv, ...S.bag].sort((a, b) => D.petIncome(b) - D.petIncome(a)).slice(0, PETS_MAX);
+  const base = mine.length ? mine : [{ b: D.BIOME_ORDER[0], i: 0, r: 0, s: 1 }, { b: D.BIOME_ORDER[0], i: 5, r: 0, s: 1 }];
+  const n = D.BIOME_ORDER.length;
+  return base.map(p => {
+    if (p.i < 0) return Math.random() < 0.5 ? { b: ADMIN_B, i: -1, r: 4, s: 1 } : { b: D.BIOME_ORDER[n - 1], i: D.PETS_PER_EGG - 1, r: 3, s: 1 };
+    const oi = D.BIOME_ORDER.indexOf(p.b), b = D.BIOME_ORDER[Math.max(0, Math.min(n - 1, oi + Math.floor(Math.random() * 3) - 1))];
+    const q = { b, i: Math.floor(Math.random() * D.PETS_PER_EGG), r: Math.max(0, Math.min(3, p.r + Math.floor(Math.random() * 3) - 1)), s: 1 };
+    if (p.a >= 0 && Math.random() < 0.6) q.a = p.a;
+    return q;
+  });
+}
+function arBot(tm) {
+  if (!ar || !ar.isHost || ar.phase !== 'lobby') return 'no';
+  const seat = freeSeat(tm); if (seat < 0) return 'full';
+  const k = ar.roster.filter(r => r.bot).length;
+  ar.roster.push({ id: 'bot' + rid(), n: BOT_NAMES[k % BOT_NAMES.length], sh: SHIRTS[(k + 3) % SHIRTS.length], tm, seat, st: 'ok', bot: 1, pets: botPets(), seated: true });
+  SFX.click(); arSend();
+  return 'ok';
+}
+// питомцы для боя: из загона, инвентаря и рюкзака (какие источники — выбирает игрок)
+function arPool(src) {
+  const out = [];
+  for (const w of ['pen', 'inv', 'bag']) if (!src || src.includes(w)) listOf(w).forEach((p, k) => out.push({ w, k, p, inc: D.petIncome(p) }));
+  return out.sort((a, b) => b.inc - a.inc);
+}
+function arSetPets(list) {
+  const mine = myArEntry(); if (!ar || !mine || ar.phase !== 'lobby') return false;
+  const pets = (list || []).slice(0, PETS_MAX).map(p => ({ ...p }));
+  if (!pets.length) return false;
+  ar.myPets = pets;
+  if (ar.isHost) { mine.pets = pets; arSend(); } else net.send({ t: 'AP', bid: ar.bid, ps: pets.map(packPet) });
+  ui.toast('Теперь иди к лавочке по жёлтым стрелкам!', 'big', '#ffe14d');
+  return true;
+}
+function arSit(mine) {
+  me.seated = true; ar.seated = true; me.walkTo = null;
+  me.pos.copy(arena.seat(mine.tm, mine.seat)); me.ry = arena.seatRy(mine.tm); cam.yaw = mine.tm === 0 ? Math.PI : 0;
+  arena.path(null); me.lastSent = 0;
+  if (ar.isHost) { mine.seated = true; arSend(); } else net.send({ t: 'AS', bid: ar.bid, se: 1 });
+  SFX.click(); ui.toast('Ты сел на лавочку. Бой начнётся, когда сядут все', null, '#7dffc6');
+}
+function arSend() {
+  if (!ar) { ui.arStatus(); return; }
+  if (ar.isHost) net.send({ t: 'AR', bid: ar.bid, N: ar.N, ph: ar.phase, r: ar.roster.map(r => ({ id: r.id, n: r.n, sh: r.sh, tm: r.tm, seat: r.seat, st: r.st, bot: r.bot ? 1 : 0, hp: r.pets ? 1 : 0, se: r.seated ? 1 : 0 })) });
+  if (arena) arena.syncBots(ar.roster);
+  ui.arStatus();
+}
+function arReady() {
+  const n = [0, 0];
+  for (const r of ar.roster) { if (r.st !== 'ok' || !r.pets || !r.seated) return false; n[r.tm]++; }
+  return n[0] > 0 && n[1] > 0;
+}
+function arGo() {
+  const units = [];
+  for (const r of ar.roster) for (const p of r.pets.slice(0, PETS_MAX)) { const pw = petPower(p); units.push({ o: r.id, tm: r.tm, p: packPet(p), hp: pw.hp, at: pw.at }); }
+  const seed = (Math.random() * 2147483647) | 0;
+  ar.phase = 'fight';
+  net.send({ t: 'AGO', bid: ar.bid, seed, u: units });
+  startFight(units, seed);
+}
+function startFight(units, seed) {
+  if (!Array.isArray(units) || !units.length || !arena) return;
+  const spec = units.slice(0, 64).map(u => ({ o: String(u.o).slice(0, 20), tm: u.tm ? 1 : 0, p: okPet(u.p) ? unpackPet(u.p) : { b: 0, i: 0, r: 0, s: 1 }, hp: clampInt(u.hp, 1, 1e9), at: clampInt(u.at, 1, 1e9) }));
+  arCleanupFight();
+  ar.phase = 'fight'; ar.pendingWin = undefined; ui.close(); arena.path(null);
+  fight = createFight(arena, scene, spec, seed | 0, { float: (t, pos, cls) => { const sc = toScreen(pos); ui.float(t, sc.x, sc.y, cls); }, burst: (pos, c) => burst(pos, 14, c, 3) });
+  const f = fight;
+  ['3', '2', '1'].forEach((n, k) => setTimeout(() => { if (fight === f) { ui.count(n, '#fff36b'); SFX.tone(520, 0.12, 'square', 0.08); } }, k * 850));
+  setTimeout(() => { if (fight === f) { f.start(); ui.count('БОЙ!', '#ff4a4a'); SFX.tone(880, 0.3, 'square', 0.1, 1.5); } }, 2550);
+  ui.arStatus();
+}
+function arFightDone() {
+  if (ar.isHost) { net.send({ t: 'AEND', bid: ar.bid, win: fight.win }); arShowEnd(fight.win); }
+  else if (ar.pendingWin !== undefined) arShowEnd(ar.pendingWin);
+  else { ar.phase = 'wait'; const b = ar.bid, w = fight.win; setTimeout(() => { if (ar && ar.bid === b && ar.phase === 'wait') arShowEnd(w); }, 3000); }
+}
+function arShowEnd(win) {
+  ar.phase = 'end'; me.seated = false; ar.seated = false;
+  const mine = myArEntry(), myTm = mine ? mine.tm : -1;
+  const names = tm => ar.roster.filter(r => r.tm === tm).map(r => r.id === S.id ? 'Ты' : r.n);
+  if (myTm === win) { const c = me.pos.clone().setY(1.5); burst(c, 40, ['#ffd23f', '#ff4a7a', '#2ecc71', '#2b8cff'], 6, fxConf); SFX.coin(); }
+  ui.arResult({ win, myTm, teams: [names(0), names(1)], host: ar.isHost, alive: fight ? fight.alive() : [0, 0] });
+  ui.arStatus();
+}
+// хозяин: «Ещё бой» — те же игроки снова выбирают питомцев и садятся
+function arAgain() {
+  if (!ar || !ar.isHost) return;
+  arCleanupFight(); me.seated = false;
+  ar.phase = 'lobby'; ar.myPets = null; ar.seated = false; ar.bid = ar.bid; ar.round = (ar.round || 0) + 1;
+  for (const r of ar.roster) if (!r.bot) { r.pets = null; r.seated = false; }
+  arSend(); ui.openArPets();
+}
+function arCancel() {
+  if (!ar) return;
+  if (ar.isHost) net.send({ t: 'AX', bid: ar.bid });
+  arReset(); ui.close();
+}
+function leaveArena() {
+  if (ar && ar.isHost) net.send({ t: 'AX', bid: ar.bid });
+  const b = S.arBack;
+  joinServer(b === -1 ? -1 : (b !== 'auto' && !isArena(b) && okServer(b)) ? b : bestServer());
+}
+// кто-то ушёл с арены
+function arGone(id) {
+  if (!ar) return;
+  if (ar.isHost) {
+    const r = ar.roster.find(x => x.id === id && x.st === 'ok' && !x.bot);
+    if (r && ar.phase === 'lobby') { ar.roster = ar.roster.filter(x => x !== r); ui.toast(`${r.n} ушёл с арены`); arSend(); }
+  } else if (id === ar.host) { arReset(); ui.toast('Хозяин арены ушёл. Бой отменён'); }
+}
+// раз в секунду: стрелочки, лавочка, приглашения без ответа, начало боя
+function arTick(dt) {
+  if (!ar) return;
+  const mine = myArEntry();
+  if (mine && ar.phase === 'lobby' && ar.myPets && !ar.seated) {
+    const to = arena.seatApproach(mine.tm, mine.seat);
+    arena.path(me.pos, to);
+    if (Math.hypot(me.pos.x - to.x, me.pos.z - to.z) < 0.9 && mode === 'idle') arSit(mine);
+  } else arena.path(null);
+  arT -= dt; if (arT > 0) return; arT = 1;
+  if (ar.isHost) {
+    const now = Date.now();
+    ar.roster = ar.roster.filter(r => { if (r.st === 'wait' && now - r.at > 35000) { ui.toast(`${r.n} не ответил`); return false; } return true; });
+    if (ar.phase === 'lobby' && arReady()) { arGo(); return; }
+    arSend();
+  } else if (!others.has(ar.host) && Date.now() - ar.t0 > 10000) { arReset(); ui.toast('Хозяин арены ушёл. Бой отменён'); }
+}
+function onArenaMsg(m, o) {
+  if (!arOn || !arena) return;
+  if (m.t === 'AR') {
+    if ((ar && ar.isHost) || !Array.isArray(m.r) || typeof m.bid !== 'string') return;
+    const roster = m.r.slice(0, 8).map(r => ({ id: String(r.id).slice(0, 20), n: cleanName(r.n) ? String(r.n).slice(0, 16) : 'Игрок', sh: /^#[0-9a-f]{6}$/i.test(r.sh) ? r.sh : '#9aa1b2', tm: r.tm ? 1 : 0, seat: clampInt(r.seat, 0, 3), st: r.st === 'ok' ? 'ok' : 'wait', bot: r.bot ? 1 : 0, hp: !!r.hp, seated: !!r.se }));
+    if (!ar || ar.bid !== m.bid) { arCleanupFight(); me.seated = false; ar = { bid: m.bid, N: clampInt(m.N, 1, 4), host: m.id, isHost: false, phase: 'lobby', t0: Date.now(), roster, myPets: null, seated: false }; }
+    ar.roster = roster; ar.N = clampInt(m.N, 1, 4); ar.t0 = Math.min(ar.t0, Date.now());
+    if (m.ph === 'lobby' && (ar.phase === 'end' || ar.phase === 'wait')) { arCleanupFight(); me.seated = false; ar.phase = 'lobby'; ar.myPets = null; ar.seated = false; ar.asked = false; ui.close(); }
+    const mine = myArEntry();
+    if (mine && ar.phase === 'lobby' && !ar.myPets && !ar.asked && !ui.isOpen()) { ar.asked = true; ui.openArPets(); }
+    arena.syncBots(ar.roster); ui.arStatus();
+  } else if (m.t === 'AP' && ar && ar.isHost && m.bid === ar.bid && ar.phase === 'lobby') {
+    const r = ar.roster.find(x => x.id === m.id); if (!r) return;
+    const ps = Array.isArray(m.ps) ? m.ps.slice(0, PETS_MAX).filter(okPet).map(unpackPet) : [];
+    r.pets = ps.length ? ps : null; r.st = 'ok'; if (o && o.st) { r.n = o.st.n; r.sh = o.st.sh; }
+    arSend();
+  } else if (m.t === 'AS' && ar && ar.isHost && m.bid === ar.bid && ar.phase === 'lobby') {
+    const r = ar.roster.find(x => x.id === m.id); if (r && r.pets) { r.seated = !!m.se; arSend(); }
+  } else if (m.t === 'AGO' && ar && !ar.isHost && m.bid === ar.bid && m.id === ar.host && ar.phase === 'lobby') {
+    startFight(m.u, m.seed);
+  } else if (m.t === 'AEND' && ar && !ar.isHost && m.bid === ar.bid && m.id === ar.host) {
+    const w = m.win ? 1 : 0;
+    if (ar.phase === 'wait') arShowEnd(w); else if (ar.phase === 'fight') ar.pendingWin = w;
+  } else if (m.t === 'AX' && ar && !ar.isHost && m.id === ar.host) {
+    arReset(); ui.close(); ui.toast('Хозяин арены отменил бой');
+  }
+}
+// приглашение на арену и ответы — личные сообщения (игрок может быть на любом сервере)
+net.onDirect = m => {
+  if (m.t === 'inv') {
+    if (typeof m.bid !== 'string' || (arInv && arInv.bid === m.bid) || (ar && ar.bid === m.bid)) return;
+    if (arInv) net.sendTo(arInv.host, { t: 'no', bid: arInv.bid });
+    arInv = { host: m.id, bid: m.bid, N: clampInt(m.N, 1, 4), tm: m.tm ? 1 : 0, hn: cleanName(m.hn) ? String(m.hn).slice(0, 16) : 'Игрок' };
+    const v = arInv; setTimeout(() => { if (arInv === v) arAnswer(false); }, 30000);
+    ui.arInvite(arInv); SFX.tone(700, 0.15, 'triangle', 0.1, 1.4);
+  } else if ((m.t === 'acc' || m.t === 'no') && ar && ar.isHost && m.bid === ar.bid) {
+    const r = ar.roster.find(x => x.id === m.id && x.st === 'wait'); if (!r) return;
+    if (m.t === 'acc') { r.st = 'ok'; if (cleanName(m.n)) r.n = String(m.n).slice(0, 16); if (/^#[0-9a-f]{6}$/i.test(m.sh)) r.sh = m.sh; ui.toast(`${r.n} идёт на арену!`, null, '#7dffc6'); }
+    else { ar.roster = ar.roster.filter(x => x !== r); ui.toast(`${r.n} не может сейчас`); }
+    arSend();
+  }
+};
+function arAnswer(yes) {
+  const v = arInv; arInv = null; ui.arInvite(null);
+  if (!v) return;
+  if (yes && mode !== 'idle' && mode !== 'charge') { ui.toast('Сначала закончи с яйцом'); yes = false; }
+  if (!yes) { net.sendTo(v.host, { t: 'no', bid: v.bid }); return; }
+  net.sendTo(v.host, { t: 'acc', bid: v.bid, n: S.name, sh: S.shirt });
+  joinServer('ar-' + v.host);
+}
 net.on = m => {
   let o = others.get(m.id);
   if (m.t && m.t[0] === 'T' && m.t !== 'T' && m.to) { if (o) o.at = performance.now(); onTradeMsg(m, o); return; }
-  if (m.t === 'L') { removeOther(m.id); refreshPlots(); return; }
+  if (m.t === 'L') { removeOther(m.id); arGone(m.id); refreshPlots(); return; }
+  if (m.t && m.t[0] === 'A' && m.t.length > 1) { onArenaMsg(m, o); return; }
   if (!o) {
     o = { id: m.id, plot: -1, st: null, pets: [], obj: null, at: performance.now(), tx: 0, tz: 0, ry: 0, a: 0 };
     others.set(m.id, o);
@@ -1246,14 +1488,15 @@ function otherThrow(o, h, tr, c = 1) {
 function updateOthers(dt) {
   const now = performance.now();
   for (const [id, o] of others) {
-    if (now - o.at > 12000) { removeOther(id); refreshPlots(); continue; }
+    if (now - o.at > 12000) { removeOther(id); arGone(id); refreshPlots(); continue; }
     if (!o.obj) continue;
     o.obj.visible = !aucOn || !house || (o.f || 1) === house.floor; // в аукционе видно только тех, кто на твоём этаже
     const p = o.obj.position, dx = o.tx - p.x, dz = o.tz - p.z, d = Math.hypot(dx, dz);
     if (d > 20) p.set(o.tx, 0, o.tz); else { p.x += dx * Math.min(1, dt * 8); p.z += dz * Math.min(1, dt * 8); }
     p.y += ((o.ty || 0) + (EV ? EV.groundAt(p.x, p.z) : 0) - p.y) * Math.min(1, dt * 12);
     let dr = o.ry - o.obj.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); o.obj.rotation.y += dr * Math.min(1, dt * 10);
-    M.animateCharacter(o.obj, dt, d > 0.05 ? (o.a === 2 ? 2 : 1) : o.a === 2 ? 2 : o.a === 3 ? 3 : 0);
+    if (o.a === 4) p.y -= 0.15; // сидит на лавочке
+    M.animateCharacter(o.obj, dt, o.a === 4 ? 4 : d > 0.05 ? (o.a === 2 ? 2 : 1) : o.a === 2 ? 2 : o.a === 3 ? 3 : 0);
   }
   for (let j = otherEggs.length - 1; j >= 0; j--) {
     const x = otherEggs[j]; x.t += dt; x.e.position.y += dt * (12 + x.t * 30); x.e.rotation.x += dt * 4;
@@ -1270,7 +1513,7 @@ function netTick() {
   if (net.server === null) return;
   if (plotTimer > 0) { plotTimer -= dt; if (plotTimer <= 0) pickPlot(); }
   netTimer -= dt; stTimer -= dt;
-  const a = me.onTM ? 2 : me.anim;
+  const a = me.onTM ? 2 : me.seated ? 4 : me.anim;
   if (netTimer <= 0) { netTimer = 0.15; const mv = Math.abs(me.pos.x - (me.lx || 0)) + Math.abs(me.pos.z - (me.lz || 0)) + Math.abs(me.y - (me.ly || 0)); if (mv > 0.02 || a !== me.la || now - me.lastSent > 2000) { me.ly = me.y; net.send({ t: 'P', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), y: +me.y.toFixed(2), r: +me.ry.toFixed(2), a, ...(aucOn && house ? { f: house.floor } : {}) }); me.lx = me.pos.x; me.lz = me.pos.z; me.la = a; me.lastSent = now; } }
   if (stTimer <= 0) { stTimer = 3; sendState(); }
 }
@@ -1476,6 +1719,7 @@ const G = {
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
   get aucOn() { return aucOn; }, get house() { return house; }, goFloor, leaveAuc, aucBuy, FLOORS, floorInfo,
+  get arOn() { return arOn; }, get arena() { return arena; }, get ar() { return ar; }, get fight() { return fight; }, arNew, arInvite, arBot, arSetPets, arAnswer, arAgain, arCancel, leaveArena, myArEntry, arPool, TEAM, PETS_MAX,
   startCharge, releaseCharge, hatchTap, hatchPenEgg, hatchAllReady, eggReady, EGG_MAX, get eggFly() { return !!eggFly; }, eggCount, eggOwned, setEggN, buyMulti, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
@@ -1518,10 +1762,11 @@ function frame(now) {
 function step(dt) {
   if (frozen) return;
   if (AUTO) autoTick(dt);
-  const input = (mode === 'idle' || mode === 'charge') && !ui.isOpen() && !afk.on ? readInput() : new THREE.Vector3();
+  const input = (mode === 'idle' || mode === 'charge') && !ui.isOpen() && !afk.on && !me.seated ? readInput() : new THREE.Vector3();
   if (afk.on) { if (!me.onTM) setAfk(false); else ui.afkStats(S.str - afk.s0, S.coins - afk.c0, (performance.now() - afk.t0) / 1000, D.tmGain(S.tm) * (me.tmV / D.tmSpeed(S.tm)), income()); }
   ui.afkBtn(me.onTM && mode === 'idle' && !afk.on && !ui.isOpen());
   if (me.walkTo && input.lengthSq() > 0.01) me.walkTo = null;
+  if (me.walkTo && me.seated) me.walkTo = null;
   if (me.walkTo && !me.onTM) {
     const d = me.walkTo.clone().sub(me.pos).setY(0);
     if (d.length() < 0.4) { const cb = me.walkCb; me.walkTo = null; if (cb) cb(); } else input.copy(d.normalize());
@@ -1538,9 +1783,9 @@ function step(dt) {
   me.animT -= dt; if (me.animT <= 0 && me.anim === 3) me.anim = 0;
   if (me.y > 0 || me.vy) { me.vy -= 28 * dt; me.y += me.vy * dt; if (me.y <= 0) { me.y = 0; me.vy = 0; } }
   me.gy = EV ? EV.groundAt(me.pos.x, me.pos.z) : 0; // на снежном сервере ходим по сугробам
-  me.obj.position.copy(me.pos); me.obj.position.y = me.y + me.gy; me.obj.rotation.y = me.ry;
+  me.obj.position.copy(me.pos); me.obj.position.y = me.y + me.gy - (me.seated ? 0.15 : 0); me.obj.rotation.y = me.ry;
   me.label.visible = !hatch;
-  M.animateCharacter(me.obj, dt, me.onTM ? 2 : (mode === 'charge' ? 3 : me.anim), me.onTM ? Math.max(0.4, me.tmV / 30) : 1);
+  M.animateCharacter(me.obj, dt, me.onTM ? 2 : (mode === 'charge' ? 3 : me.seated ? 4 : me.anim), me.onTM ? Math.max(0.4, me.tmV / 30) : 1);
   if (mode === 'charge' && !charge.lock && (ui.isOpen() || afk.on)) { mode = 'idle'; ui.meter(false); }
   if (mode === 'charge' && !charge.lock) {
     charge.t += dt; const tri = (charge.t / 1.25) % 2; charge.p = tri < 1 ? tri : 2 - tri;
@@ -1567,6 +1812,8 @@ function step(dt) {
   if (W.stalls.gift) W.stalls.gift.userData.ready = dailyReady() || timeReady();
   M.updateAuras(dt, performance.now() / 1000); M.updateFusers(dt);
   if (aucOn && house) house.update(dt, performance.now() / 1000);
+  if (arOn && arena) { arena.update(dt); arTick(dt); }
+  if (fight) { fight.update(dt, performance.now() / 1000); if (fight.done && ar && ar.phase === 'fight') arFightDone(); }
   fxSpark.update(dt); fxConf.update(dt); fxStreak.update(dt); fxCloud.update(dt);
   updateCamera(dt);
   W.follow(me.pos, dt);

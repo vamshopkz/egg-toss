@@ -1,11 +1,11 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.14.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.14.0';
-import { trailPreview } from './trails.js?v=1.14.0';
-import { SFX } from './sfx.js?v=1.14.0';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.14.0';
-import { openBook, petPic, sheetList } from './book.js?v=1.14.0';
-import { CHANGELOG, fmtDay, sizeLevel } from './changelog.js?v=1.14.0';
+import * as D from './data.js?v=1.15.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.15.0';
+import { trailPreview } from './trails.js?v=1.15.0';
+import { SFX } from './sfx.js?v=1.15.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.15.0';
+import { openBook, petPic, sheetList } from './book.js?v=1.15.0';
+import { CHANGELOG, fmtDay, sizeLevel } from './changelog.js?v=1.15.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -118,6 +118,10 @@ export class UI {
     // над шкалой: сколько яиц бросать (3 и 10 — купить навсегда)
     this.eggSel = el('div', 'eggsel'); this.meterEl.prepend(this.eggSel); this.eggAsk = 0;
     this.ctxBtn = el('button', 'btn pink ctx', IC.shop + '<span>Зайти в ларёк</span>'); this.ctxBtn.onclick = () => { if (this.ctxKey) G.goToStall(this.ctxKey); };
+    // арена: кнопки боёв наверху и строка «кто где»
+    this.arBar = el('div', 'arbar'); this.arModes = el('div', 'armodes'); this.arStat = el('div', 'arstat');
+    for (const N of [1, 2, 3, 4]) { const b = el('button', 'btn purple arm', `${N}×${N}`); b.dataset.n = N; b.onclick = () => { SFX.click(); G.arNew(N); }; this.arModes.append(b); }
+    this.arBar.append(this.arModes, this.arStat); document.body.append(this.arBar);
     this.joyEl = el('div', 'joy', '<b></b>');
     this.joyHint = el('div', 'joyhint');
     this.toasts = el('div', 'toasts');
@@ -157,7 +161,7 @@ export class UI {
     this.jumpBtn.style.display = busy || G.afk ? 'none' : '';
     this.setBtn.classList.toggle('can', !!G.newVersion);
     if (busy || G.afk) this.slotMenu.classList.remove('on');
-    this.thr.style.display = busy || G.aucOn ? 'none' : '';
+    this.thr.style.display = busy || G.aucOn || G.arOn ? 'none' : '';
     // клетки инвентаря
     const sig = S.inv.map(p => D.petKey(p) + ':' + p.r + ':' + (p.s || 1)).join('|') + '#' + S.bag.length;
     if (sig !== this.invSig) {
@@ -175,7 +179,7 @@ export class UI {
     // сервер
     const k = G.net.server;
     if (k === null || k === undefined) { this.srv.className = 'srv'; this.srv.lastChild.textContent = 'Игра без сервера'; }
-    else { const n = 1 + [...G.others.values()].filter(o => o.st).length; this.srv.className = 'srv' + (G.net.online ? ' on' : ''); this.srv.lastChild.textContent = G.aucOn && G.house ? `Аукцион · этаж ${G.house.floor} · игроков: ${n}` : `${G.serverName(k)} · загон №${G.plot + 1} · игроков: ${n}`; }
+    else { const n = 1 + [...G.others.values()].filter(o => o.st).length; this.srv.className = 'srv' + (G.net.online ? ' on' : ''); this.srv.lastChild.textContent = G.arOn ? `Арена · игроков: ${n}` : G.aucOn && G.house ? `Аукцион · этаж ${G.house.floor} · игроков: ${n}` : `${G.serverName(k)} · загон №${G.plot + 1} · игроков: ${n}`; }
     const now = performance.now();
     if (this.sheet && now - this.lastRefresh > 400) { this.lastRefresh = now; this.refreshers.forEach(f => f()); }
   }
@@ -264,6 +268,7 @@ export class UI {
     else if (key === 'gift') { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.gift + '<span>Открыть подарки</span>'; }
     else if (key === 'auc') { this.ctxBtn.className = 'btn orange ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Аукцион: купить питомца</span>'; }
     else if (key === 'lift') { this.ctxBtn.className = 'btn blue ctx on'; this.ctxBtn.innerHTML = IC.up + '<span>Лифт: выбрать этаж</span>'; }
+    else if (key === 'arexit') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.right + '<span>Выйти с арены</span>'; }
     else if (key === 'exit') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.right + '<span>Выйти из аукциона</span>'; }
     else if (key === 'wheel') { this.ctxBtn.className = 'btn orange ctx on wheelctx'; this.ctxBtn.innerHTML = IC.star + '<span>Крутить колесо фортуны!</span>'; }
     else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
@@ -963,8 +968,9 @@ export class UI {
       b.append(el('div', 'info', 'Питомцы, деньги и прокачка одинаковые на любом сервере. На одном сервере до 6 игроков — у каждого свой загон в закрытой зоне.'));
       const list = el('div'); b.append(list);
       const row = (key, title, sub, extra, max = D.PLOTS) => {
-        const counts = net.counts(), cur = net.server, who = counts[key] || [];
-        const n = who.length + (cur === key ? 1 : 0);
+        const counts = net.counts(), here = key === 'arena' ? /^ar-/.test(String(net.server)) : net.server === key;
+        const who = key === 'arena' ? Object.entries(counts).filter(([k]) => /^ar-/.test(k)).flatMap(([, v]) => v) : counts[key] || [];
+        const n = who.length + (here ? 1 : 0), cur = here ? key : net.server;
         const r = el('div', 'srvrow' + (cur === key ? ' on' : ''));
         const g = el('div', 'grow'); g.append(el('div', 'nm', `${esc(title)} · ${n} из ${max}`), el('div', 'who', esc(who.length ? 'Играют: ' + who.join(', ') : sub)));
         const btn = el('button', 'btn' + (who.length && cur !== key ? '' : ' blue'), cur === key ? 'Ты здесь' : who.length ? 'Перейти к ним' : 'Перейти');
@@ -982,6 +988,10 @@ export class UI {
         list.append(el('div', 'h4', 'Аукцион'));
         const la = el('div', 'srvlist'), ra = row('auction', 'Аукцион', `Дом на ${G.FLOORS} этаж: продаются все питомцы со всеми аурами. Загонов там нет`, null, 30);
         ra.classList.add('aucsrv'); la.append(ra); list.append(la);
+        // арена — бои питомцами
+        list.append(el('div', 'h4', 'Арена'));
+        const lr = el('div', 'srvlist'), rr = row('arena', 'Арена', 'Бои питомцами 1×1, 2×2, 3×3, 4×4. Сначала ты на арене один, потом зовёшь игроков', null, 8);
+        rr.classList.add('arsrv'); lr.append(rr); list.append(lr);
         list.append(el('div', 'h4', 'Вайп-серверы'));
         const lw = el('div', 'srvlist');
         if (wipeOpen(now)) {
@@ -1149,6 +1159,149 @@ export class UI {
     const f = el('div', 'fadeov'); document.body.append(f);
     requestAnimationFrame(() => f.classList.add('on'));
     setTimeout(() => { try { cb(); } finally { f.classList.remove('on'); setTimeout(() => f.remove(), 450); } }, 400);
+  }
+
+  // ---------- арена ----------
+  count(text, color) { document.querySelectorAll('.banner').forEach(b => b.remove()); this.banner(text, color); }
+  arStatus() {
+    const G = this.G, ar = G.ar;
+    this.arBar.classList.toggle('on', !!G.arOn);
+    if (!G.arOn) return;
+    const showModes = !ar || (ar.isHost && ar.phase !== 'fight' && ar.phase !== 'wait');
+    this.arModes.style.display = showModes ? '' : 'none';
+    this.arModes.querySelectorAll('.arm').forEach(b => b.classList.toggle('on', !!ar && ar.isHost && ar.phase === 'lobby' && +b.dataset.n === ar.N));
+    this.arStat.innerHTML = '';
+    if (!ar) { this.arStat.append(el('div', 'tip', 'Выбери бой — и позови игроков')); return; }
+    const mine = G.myArEntry();
+    const line = el('div', 'tl', `<b>Бой ${ar.N}×${ar.N}</b>` + (ar.phase === 'fight' ? ' · идёт бой!' : ar.phase === 'end' ? ' · бой окончен' : ''));
+    this.arStat.append(line);
+    const teams = el('div', 'tms');
+    for (const tm of [0, 1]) {
+      const t = el('div', 'tm t' + tm);
+      const rs = ar.roster.filter(r => r.tm === tm).sort((a, b) => a.seat - b.seat);
+      t.append(el('span', 'nm', esc(G.TEAM[tm].name) + ':'));
+      if (!rs.length) t.append(el('span', 'p empty', 'никого'));
+      rs.forEach(r => t.append(el('span', 'p' + (r.seated ? ' ok' : ''), esc(r.id === G.S.id ? 'Ты' : r.n) + (ar.phase === 'lobby' ? ' <i>' + arStTxt(r) + '</i>' : ''))));
+      teams.append(t);
+    }
+    this.arStat.append(teams);
+    if (ar.phase === 'lobby') {
+      const row = el('div', 'bt');
+      if (mine && !ar.myPets) { const b = el('button', 'btn orange', IC.paw + '<span>Питомцы</span>'); b.onclick = () => { SFX.click(); this.openArPets(); }; row.append(b); }
+      if (ar.isHost) { const b = el('button', 'btn', '<span>Позвать</span>'); b.onclick = () => { SFX.click(); this.openArPick(); }; row.append(b); const c = el('button', 'btn gray', '<span>Отменить</span>'); c.onclick = () => { SFX.click(); G.arCancel(); }; row.append(c); }
+      if (row.children.length) this.arStat.append(row);
+    }
+  }
+  openArPick() {
+    const G = this.G; if (!G.ar || !G.ar.isHost) return;
+    this.sideNext = 'arpick';
+    this.open(`Бой ${G.ar.N}×${G.ar.N}`, 'purple', b => {
+      const box = el('div'); b.append(box);
+      const draw = () => {
+        const ar = G.ar; if (!ar || !box.isConnected) return;
+        box.innerHTML = '';
+        if (G.myArEntry() && !ar.myPets) { const pb = el('button', 'btn orange wide', IC.paw + '<span>Выбрать моих питомцев</span>'); pb.onclick = () => { SFX.click(); this.openArPets(); }; box.append(pb); }
+        const teams = el('div', 'ar-teams');
+        const free = [0, 1].map(tm => ar.roster.filter(x => x.tm === tm).length < ar.N);
+        for (const tm of [0, 1]) {
+          const col = el('div', 'ar-team t' + tm);
+          col.append(el('div', 'h', esc(G.TEAM[tm].name) + (tm === 0 ? ' — твоя команда' : ' — соперники')));
+          for (let k = 0; k < ar.N; k++) { const r = ar.roster.find(x => x.tm === tm && x.seat === k); col.append(el('div', 'as' + (r ? '' : ' empty'), r ? `<b>${esc(r.id === G.S.id ? 'Ты' : r.n)}</b><i>${arStTxt(r)}</i>` : 'свободно')); }
+          if (free[tm]) { const bb = el('button', 'btn gray bot', '<span>+ Бот</span>'); bb.onclick = () => { G.arBot(tm); draw(); }; col.append(bb); }
+          teams.append(col);
+        }
+        box.append(teams);
+        box.append(el('div', 'h4', 'Кто сейчас играет'));
+        const list = G.net.players().filter(x => x.id !== G.S.id && !ar.roster.some(r => r.id === x.id));
+        if (!list.length) box.append(el('div', 'info', G.net.online ? 'Сейчас больше никто не играет. Позови друга в игру или добавь бота.' : 'Нет интернета — можно добавить ботов.'));
+        for (const o of list.slice(0, 40)) {
+          const row = el('div', 'srvrow');
+          const g = el('div', 'grow'); g.append(el('div', 'nm', esc(o.n)), el('div', 'who', esc(o.s === null || o.s === undefined ? 'играет один' : G.serverName(o.s))));
+          row.append(g);
+          const ask = (tm) => { if (G.arInvite(o.id, tm) === 'ok') this.toast(`Запрос отправлен: ${o.n}`, null, '#7dffc6'); draw(); };
+          if (ar.N === 1) { const bt = el('button', 'btn', 'Позвать на бой'); bt.disabled = !free[1]; bt.onclick = () => ask(1); row.append(bt); }
+          else {
+            const a = el('button', 'btn blue', 'В команду'); a.disabled = !free[0]; a.onclick = () => ask(0);
+            const c = el('button', 'btn pink', 'Против'); c.disabled = !free[1]; c.onclick = () => ask(1);
+            row.append(a, c);
+          }
+          box.append(row);
+        }
+        box.append(el('div', 'info', 'Нажми на игрока — ему придёт запрос. Бой начнётся, когда все выберут питомцев и сядут на свою лавочку.'));
+      };
+      draw();
+      this.refreshers = [() => { if (performance.now() - (this._arT || 0) < 1500) return; this._arT = performance.now(); draw(); }];
+    });
+  }
+  openArPets() {
+    const G = this.G, ar = G.ar; if (!ar || !G.myArEntry() || ar.phase !== 'lobby') return;
+    const st = this.arSrc || (this.arSrc = ['pen', 'inv', 'bag']);
+    let sel = [];
+    this.sideNext = 'arpets';
+    this.open('Питомцы для боя', 'orange', b => {
+      b.append(el('div', 'info', `Выбери до ${G.PETS_MAX} питомцев. Бери откуда хочешь: только из загона, только из инвентаря, из рюкзака — или отовсюду сразу.`));
+      const srcRow = el('div', 'tabs ar-src'); b.append(srcRow);
+      const sb = [['pen', 'Загон'], ['inv', 'Инвентарь'], ['bag', 'Рюкзак']].map(([w, nm]) => {
+        const x = el('button', 'tab', nm);
+        x.onclick = () => { SFX.click(); const i = st.indexOf(w); if (i >= 0) { if (st.length > 1) st.splice(i, 1); } else st.push(w); sel = sel.filter(s => st.includes(s.w)); draw(); };
+        srcRow.append(x); return [w, x];
+      });
+      const top = el('div', 'ar-top'); b.append(top);
+      const grid = el('div', 'ar-grid'); b.append(grid);
+      const foot = el('div', 'ar-foot'); b.append(foot);
+      const draw = () => {
+        sb.forEach(([w, x]) => x.classList.toggle('on', st.includes(w)));
+        const pool = G.arPool(st);
+        top.innerHTML = '';
+        const best = el('button', 'btn purple', IC.star + '<span>Взять лучших</span>'); best.onclick = () => { SFX.click(); sel = pool.slice(0, G.PETS_MAX).map(x => ({ w: x.w, k: x.k })); draw(); };
+        top.append(el('div', 'cnt', `Выбрано ${sel.length} из ${G.PETS_MAX}`), best);
+        grid.innerHTML = '';
+        if (!pool.length) grid.append(el('div', 'info', 'Здесь нет питомцев — выбери другое место.'));
+        pool.slice(0, 80).forEach(x => {
+          const on = sel.some(s => s.w === x.w && s.k === x.k);
+          const c = el('button', 'ar-pc r' + x.p.r + (on ? ' on' : ''));
+          const img = el('img'); petThumb(x.p, img);
+          c.append(img, el('div', 'nm', esc(D.petName(x.p))), el('div', 'inc', IC.coin + '<span>' + D.fmt(x.inc) + '/с</span>'), el('div', 'wh', x.w === 'pen' ? 'загон' : x.w === 'inv' ? 'инвентарь' : 'рюкзак'));
+          c.onclick = () => { if (on) sel = sel.filter(s => !(s.w === x.w && s.k === x.k)); else { if (sel.length >= G.PETS_MAX) { this.toast(`Можно взять не больше ${G.PETS_MAX}`); return; } sel.push({ w: x.w, k: x.k }); } SFX.click(); draw(); };
+          grid.append(c);
+        });
+        foot.innerHTML = '';
+        const go = el('button', 'btn wide', IC.right + '<span>Готово — к лавочке!</span>'); go.disabled = !sel.length;
+        go.onclick = () => { const all = G.arPool(); const list = sel.map(s => all.find(x => x.w === s.w && x.k === s.k)).filter(Boolean).map(x => x.p); if (G.arSetPets(list)) this.close(); };
+        foot.append(go);
+      };
+      draw();
+    });
+  }
+  arInvite(v) {
+    if (this.arInvEl) { this.arInvEl.remove(); this.arInvEl = null; }
+    if (!v) return;
+    const G = this.G;
+    const c = el('div', 'arinv');
+    c.append(el('div', 't', `${esc(v.hn)} зовёт тебя на арену!`), el('div', 's', `Бой питомцами ${v.N}×${v.N}. ` + (v.tm === 0 ? 'Ты в его команде.' : 'Ты против него.')));
+    const row = el('div', 'row'); const y = el('button', 'btn', 'Пойти!'), n = el('button', 'btn gray', 'Нет');
+    y.onclick = () => { SFX.click(); G.arAnswer(true); }; n.onclick = () => { SFX.click(); G.arAnswer(false); };
+    row.append(y, n); c.append(row); document.body.append(c); this.arInvEl = c;
+  }
+  arResult(o) {
+    const G = this.G, won = o.myTm === o.win;
+    const title = o.myTm < 0 ? `Победили ${G.TEAM[o.win].name}!` : won ? 'Победа!' : 'Поражение';
+    this.open('Арена', won ? 'green' : 'purple', b => {
+      b.append(el('div', 'ar-res' + (won ? ' win' : o.myTm >= 0 ? ' lose' : ''), `<b>${esc(title)}</b><span>${won ? 'Твои питомцы оказались сильнее!' : o.myTm >= 0 ? 'В следующий раз возьми питомцев посильнее' : ''}</span>`));
+      const teams = el('div', 'ar-teams');
+      for (const tm of [0, 1]) {
+        const col = el('div', 'ar-team t' + tm + (tm === o.win ? ' won' : ''));
+        col.append(el('div', 'h', esc(G.TEAM[tm].name) + (tm === o.win ? ' — победа' : '')));
+        o.teams[tm].forEach(n => col.append(el('div', 'as', `<b>${esc(n)}</b>`)));
+        col.append(el('div', 'who', `Осталось питомцев: ${o.alive[tm]}`));
+        teams.append(col);
+      }
+      b.append(teams);
+      const row = el('div', 'ar-foot');
+      if (o.host) { const a = el('button', 'btn', 'Ещё бой'); a.onclick = () => { SFX.click(); this.close(); G.arAgain(); }; const c = el('button', 'btn gray', 'Закрыть'); c.onclick = () => { SFX.click(); this.close(); }; row.append(a, c); }
+      else { const s1 = el('button', 'btn', 'Остаться'); s1.onclick = () => { SFX.click(); this.close(); }; const lv = el('button', 'btn gray', 'На свой сервер'); lv.onclick = () => { SFX.click(); this.close(); G.leaveArena(); }; row.append(s1, lv); }
+      b.append(row);
+    });
   }
 
   // ---------- подарки за дни игры ----------
@@ -1389,6 +1542,8 @@ export class UI {
 }
 // светлый цвет (бумажная, снежная аура…) — на нём пишем тёмным
 const lightCol = c => { const n = parseInt(String(c).slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 175; };
+// что делает игрок перед боем
+const arStTxt = r => r.bot ? 'бот' : r.st === 'wait' ? 'ждём ответа…' : !(r.pets || r.hp) ? 'выбирает питомцев' : !r.seated ? 'идёт к лавочке' : 'сидит';
 const EFX = ['Нет эффекта', 'Изумрудный эффект', 'Золотой эффект', 'Алмазный эффект', 'Радужный эффект'];
 const cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) - (y[k] || 0); return 0; };
 function shadeAura(A) { const c = A.c[0]; return c === '#ffffff' || c === '#fff36b' || c === '#ffffff' ? '#b8860b' : c; }

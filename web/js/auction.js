@@ -4,8 +4,8 @@
 // со всеми 100 вариантами ауры этого вида. Цена = доход в секунду × 1000.
 // Зал на всех этажах один и тот же, при поездке на лифте меняются цвета, вывески и питомцы на витринах.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.14.0';
-import * as M from './models.js?v=1.14.0';
+import * as D from './data.js?v=1.15.0';
+import * as M from './models.js?v=1.15.0';
 
 export const AUC_KEY = 'auction', AUC_NAME = 'Аукцион', AUC_MAX = 30;
 export const FLOORS = 1 + D.AURA_KINDS.length; // 101

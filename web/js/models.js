@@ -1,8 +1,8 @@
 // Яйцеброс — 3D-модели из простых фигур: питомцы, яйцо, заборы, дорожки, герой, ларёк.
 import * as THREE from 'three';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.14.0';
-import { spiritParts } from './spirits.js?v=1.14.0';
+import { SPECIES, BIOMES, FENCES, TREADMILLS, RARITY, AURAS } from './data.js?v=1.15.0';
+import { spiritParts } from './spirits.js?v=1.15.0';
 
 const PI = Math.PI;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
@@ -1246,6 +1246,7 @@ export function makeCharacter(shirt = '#3fa9f5', hair = '#5a3515') {
 // a: 0 стоит, 1 идёт, 2 бежит, 3 бросает
 export function animateCharacter(ch, dt, a, k = 1) {
   const u = ch.userData; u.t += dt * (a === 2 ? 14 : 9) * k;
+  if (a === 4) { u.legL.rotation.x = u.legR.rotation.x = -1.45; u.armL.rotation.x = u.armR.rotation.x = -0.35; u.body.position.y = 0; return; } // сидит на лавочке
   const sw = a === 1 ? 0.7 : a === 2 ? 1.05 : 0;
   const s = Math.sin(u.t) * sw;
   u.legL.rotation.x = s; u.legR.rotation.x = -s;

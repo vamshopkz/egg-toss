@@ -56,13 +56,14 @@ export class Net {
     this.onRecs = () => { };
     this.onGift = () => { };
     this.onTake = () => { };
+    this.onDirect = () => { }; // личные сообщения (приглашение на арену и ответ)
     this.on = () => { }; // (msg) — сообщения с текущего сервера
     this.onReady = () => { };
   }
   start() {
     if (this.links.length || !('WebSocket' in window)) return;
     this.links = BROKERS.map(u => new Link(u, this));
-    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'gift/+'); l.sub(ROOT + 'take/+'); });
+    this.links.forEach(l => { l.sub(ROOT + 'hb'); l.sub(ROOT + 'srv/+'); l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'gift/+'); l.sub(ROOT + 'take/+'); l.sub(ROOT + 'to/' + this.id); });
   }
   get online() { return this.links.some(l => l.ok); }
   onLink() { this.onReady(); }
@@ -77,6 +78,19 @@ export class Net {
     const s = JSON.stringify(m);
     this.links.forEach(l => l.pub(ROOT + 's/' + this.server, s));
   }
+  // личное сообщение одному игроку (он может быть на любом сервере)
+  sendTo(id, m) {
+    if (typeof id !== 'string' || !/^[a-z0-9]{4,20}$/.test(id)) return;
+    m.id = this.id; m.q = ++this.seq;
+    const s = JSON.stringify(m);
+    this.links.forEach(l => l.pub(ROOT + 'to/' + id, s));
+  }
+  // кто сейчас в игре (видно за последние 15 секунд): [{id, n, s}]
+  players() {
+    const now = performance.now(), out = [];
+    for (const [id, h] of Object.entries(this.hb)) if (now - h.at <= 15000) out.push({ id, n: h.n, s: h.s });
+    return out;
+  }
   beat(name, extra) {
     const s = JSON.stringify({ id: this.id, s: this.server, n: name, ...extra, ts: Date.now() });
     this.links.forEach(l => l.pub(ROOT + 'hb', s));
@@ -89,6 +103,7 @@ export class Net {
     if (topic.startsWith(ROOT + 'take/')) { this.gotTake(topic.slice(ROOT.length + 5), text); return; }
     let m; try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m.id !== 'string' || m.id === this.id || m.id.length > 20) return;
+    if (topic === ROOT + 'to/' + this.id) { const last = this.seen['to:' + m.id] || 0; if (m.q <= last) return; this.seen['to:' + m.id] = m.q; this.onDirect(m); return; }
     if (topic === ROOT + 'hb') { this.hb[m.id] = { s: m.s, n: cleanName(m.n) ? String(m.n).slice(0, 16) : 'Игрок', at: performance.now() }; return; }
     if (this.server === null || topic !== ROOT + 's/' + this.server) return;
     // одно и то же сообщение приходит с двух серверов — берём один раз
