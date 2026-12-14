@@ -1,8 +1,8 @@
 // Яйцеброс — все числа игры: яйца, питомцы, шансы, цены, прокачки.
 // Файл без three.js, чтобы его можно было проверять и в node (tools/sim.mjs).
-import { SPIRITS } from './spirits.js?v=1.13.0';
+import { SPIRITS } from './spirits.js?v=1.14.0';
 
-export const VERSION = '1.13.0';
+export const VERSION = '1.14.0';
 
 // ---------- числа ----------
 const UNITS = [[1e21, 'скст'], [1e18, 'квнт'], [1e15, 'квдр'], [1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн'], [1e3, 'тыс']];
@@ -518,6 +518,9 @@ export function petIncome(p) {
   const i = p.i;
   return Math.max(1, Math.max(1, Math.round(tierBase(p.b) * Math.pow(1.06, i) * sizeMult(sizeOf(p)))) * RARITY[p.r].mult + auraBonus(p) + f);
 }
+// ---------- аукцион: цена питомца = доход в секунду × 1000 ----------
+export const AUC_MULT = 1000;
+export const aucPrice = p => petIncome({ ...p, s: 1 }) * AUC_MULT;
 // ---------- автомат слияния ----------
 // кладёшь 2–5 питомцев, остаётся первый: его доход = доход всех вместе.
 // за 3, 4, 5 питомцев — ещё прибавка, и первый становится редче (обычный → изумрудный → золотой → алмазный)

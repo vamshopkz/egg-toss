@@ -1,14 +1,15 @@
 // Яйцеброс — главный файл: герой, бросок яйца, вылупление, загон, прокачки, серверы.
 import * as THREE from 'three';
-import * as D from './data.js?v=1.13.0';
-import * as M from './models.js?v=1.13.0';
-import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.13.0';
-import { Particles, EggTrail } from './trails.js?v=1.13.0';
-import { Net, cleanName } from './net.js?v=1.13.0';
-import { UI } from './ui.js?v=1.13.0';
-import { SFX } from './sfx.js?v=1.13.0';
-import { tickFx } from './worldfx.js?v=1.13.0';
-import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.13.0';
+import * as D from './data.js?v=1.14.0';
+import * as M from './models.js?v=1.14.0';
+import { createWorld, setPlot, PLOT_POS, ZONE, STALLS, BOARDS } from './world.js?v=1.14.0';
+import { Particles, EggTrail } from './trails.js?v=1.14.0';
+import { Net, cleanName } from './net.js?v=1.14.0';
+import { UI } from './ui.js?v=1.14.0';
+import { SFX } from './sfx.js?v=1.14.0';
+import { tickFx } from './worldfx.js?v=1.14.0';
+import { createEvents, PRIZES, WHEEL_CD, rollPrize, WIPE_SERVERS, wipeOpen, wipeKindOf } from './event.js?v=1.14.0';
+import { createHouse, AUC_KEY, AUC_NAME, FLOORS, floorInfo, ADMIN_B } from './auction.js?v=1.14.0';
 
 const Q = new URLSearchParams(location.search);
 // ---------- аккаунты: 3 места, у каждого своё сохранение ----------
@@ -257,6 +258,7 @@ function buyMulti(n) {
 function startCharge() {
   if (mode !== 'idle' || ui.isOpen()) return;
   SFX.unlock();
+  if (aucOn) { ui.toast('В аукционе яйца не бросают. Выход — дверь на 1-м этаже'); return; }
   if (S.eggs.length >= EGG_MAX) { ui.toast(`В загоне уже ${EGG_MAX} яиц. Сначала вылупи готовые!`, null, '#ffd23f'); return; }
   if (me.onTM) leaveTM();
   mode = 'charge'; charge.t = 0.0; charge.p = 0; charge.lock = false; me.walkTo = null;
@@ -477,7 +479,7 @@ function updatePenEggs(dt) {
     ui.toast(eggNews > 1 ? `Яйца готовы: ${eggNews}! Нажми «Готово»` : 'Яйцо готово! Нажми «Готово»', null, '#7dffb0'); SFX.coin();
     eggNews = 0; eggNewsT = now;
   }
-  const tags = [], show = (mode === 'idle' || mode === 'charge') && !afk.on && !ui.resEl && !ui.accEl && !(ui.sheet && ui.sheet.classList.contains('full'));
+  const tags = [], show = !aucOn && (mode === 'idle' || mode === 'charge') && !afk.on && !ui.resEl && !ui.accEl && !(ui.sheet && ui.sheet.classList.contains('full'));
   for (const [id, o] of penEggObjs) {
     const e = o.userData.e, rd = eggReady(e, now); o.userData.ph += dt;
     const ph = o.userData.ph;
@@ -494,6 +496,7 @@ function updatePenEggs(dt) {
 function eggPos(e) { const o = penEggObjs.get(e.id), v = new THREE.Vector3(); if (o) o.getWorldPosition(v); else { const P = W.plots[me.plot]; v.set(P.q.pen.x + e.ox, 0, P.q.pen.z + e.oz); } v.y = 0; return v; }
 const eggFields = e => ({ b: e.b, i: e.i, n: e.n, r: e.r, final: e.final, nums: e.nums, sz: e.sz });
 function readyToHatch() {
+  if (aucOn) { ui.toast('Яйца вылупляются у твоего загона. Выйди из аукциона — дверь на 1-м этаже'); return false; }
   if (mode === 'charge' && !charge.lock) { mode = 'idle'; ui.meter(false); }
   if (mode !== 'idle') { ui.toast('Сначала закончи с этим яйцом'); return false; }
   if (afk.on) setAfk(false);
@@ -819,6 +822,7 @@ function burst(pos, n, colors, sp = 4, sys = fxSpark) {
 
 // ---------- столкновения ----------
 function collide(p, r = 0.45) {
+  if (aucOn && house) { house.collide(p, r); return; }
   // загон — четыре стенки, в стенке к табличке есть вход (через него можно зайти к питомцам)
   const box = (x, z, hx, hz) => { const dx = p.x - x, dz = p.z - z, ox = hx + r - Math.abs(dx), oz = hz + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } };
   for (const P of W.plots) {
@@ -902,6 +906,7 @@ function onTap(x, y) {
   if (mode === 'crack' || mode === 'reveal') { hatchTap(); return; }
   if (mode !== 'idle') return;
   ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  if (aucOn && house) { const h = house.pick(ray); if (h) { if (h.k === 'ped') { SFX.click(); ui.openAuction({ p: h.p }); } else goToStall(h.k); } return; }
   for (const st of STALLS) if (ray.intersectObject(W.stalls[st.key], true).length) { goToStall(st.key); return; }
   if (EV && EV.wheelHere() && ray.intersectObject(EV.wheelObj(), true).length) { goToStall('wheel'); return; }
   for (const bd of BOARDS) if (ray.intersectObject(W.boards[bd.kind], true).length) { SFX.click(); ui.openRecords(bd.kind); return; }
@@ -912,6 +917,13 @@ const DOORS = Object.fromEntries(STALLS.map(st => [st.key, new THREE.Vector3(st.
 // подойти к ларьку и зайти: 'trail' — следы, 'sell' — продажа питомцев
 function goToStall(key = 'trail') {
   if (me.onTM) leaveTM();
+  if (key === 'auc' || key === 'lift' || key === 'exit') { // в доме аукциона: стойка, лифт, выход
+    if (!aucOn || !house) return;
+    const spot = house.spot(key === 'auc' ? 'desk' : key);
+    const go = () => { me.walkTo = null; SFX.click(); if (key === 'auc') { me.ry = Math.PI; ui.openAuction(); } else if (key === 'lift') { me.ry = -Math.PI / 2; ui.openLift(); } else leaveAuc(); };
+    if (me.pos.distanceTo(spot) < 2) { go(); return; }
+    me.walkTo = spot; me.walkCb = go; return;
+  }
   if (key === 'wheel') { // к колесу фортуны: подходим с ближней стороны
     if (!EV || !EV.wheelHere()) return;
     const side = me.pos.z >= EV.wheelPos.z ? 1 : -1, spot = new THREE.Vector3(EV.wheelPos.x, 0, EV.wheelPos.z + side * 3.4);
@@ -924,6 +936,7 @@ function goToStall(key = 'trail') {
 }
 function enterStall(key) { me.walkTo = null; me.ry = Math.PI; SFX.click(); if (key === 'sell') ui.openSell(); else if (key === 'fuse') ui.openFuse(); else if (key === 'gift') ui.openGifts(); else ui.openShop(); }
 function nearStall() {
+  if (aucOn) return house ? house.near(me.pos) : null;
   for (const st of STALLS) if (me.pos.distanceTo(DOORS[st.key]) < 4.5) return st.key;
   if (EV && EV.wheelHere() && Math.hypot(me.pos.x - EV.wheelPos.x, me.pos.z - EV.wheelPos.z) < 6) return 'wheel';
   return null;
@@ -986,6 +999,7 @@ function updateCamera(dt) {
     tl = me.pos.clone().add(new THREE.Vector3(0, 1.3 + (me.gy || 0), 0));
     const d = cam.dist * (innerHeight > innerWidth ? 1.25 : 1);
     tp = tl.clone().add(new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, Math.sin(cam.pitch) * d, Math.cos(cam.yaw) * Math.cos(cam.pitch) * d));
+    if (aucOn && house) house.clampCam(tp, tl); // в доме камера не уходит за стены
   }
   if (!camInit) { camPos.copy(tp); camLook.copy(tl); camInit = true; }
   camPos.lerp(tp, k); camLook.lerp(tl, k);
@@ -1000,15 +1014,16 @@ const packPet = p => [p.b, p.i, p.r, Math.round(D.sizeOf(p) * 100), p.a >= 0 ? p
 // [b, i, r, размер×100, аура+1, аура2+1, прибавка слияния, сколько слито] → питомец
 const unpackPet = a => { const p = { b: a[0] | 0, i: a[1] | 0, r: a[2] | 0, s: Math.max(0.5, Math.min(2.5, (+a[3] || 100) / 100)) }; const au = (a[4] | 0) - 1; if (au >= 0 && au < D.AURAS.length) p.a = au; const au2 = (a[5] | 0) - 1; if (au2 >= 0 && au2 < D.AURAS.length) p.a2 = au2; const f = +a[6]; if (f && isFinite(f)) p.f = f; const fu = a[7] | 0; if (fu > 1) p.fu = Math.min(9999, fu); return p; };
 function packPets() { return S.pets.slice(0, 64).map(packPet); }
-function sendState() { net.send({ t: 'S', n: S.name, pl: me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
+function sendState() { net.send({ t: 'S', n: S.name, pl: aucOn ? -1 : me.plot, pe: S.pen, tm: S.tm, sh: S.shirt, ps: packPets() }); }
 function myServer() { return net.server; }
 // имя сервера: 0..4 — обычные, 'c-…' — добавил кто-то из игроков
 function serverName(k) {
+  if (k === AUC_KEY) return AUC_NAME;
   if (typeof k === 'number') return D.SERVERS[k] || 'Сервер';
   const w = WIPE_SERVERS.find(x => x.key === k); if (w) return w.name;
   const c = net.custom[k]; return c ? c.name : 'Сервер игрока';
 }
-const okServer = k => (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k)) || (wipeKindOf(k) > 0 && wipeOpen());
+const okServer = k => k === AUC_KEY || (typeof k === 'number' && k >= 0 && k < D.SERVERS.length) || (typeof k === 'string' && /^c-[a-z0-9]{4,16}$/.test(k)) || (wipeKindOf(k) > 0 && wipeOpen());
 if (S.server !== 'auto' && S.server !== -1 && !okServer(S.server)) S.server = 'auto';
 if (!Array.isArray(S.myServers)) S.myServers = [];
 function publishServer(name) {
@@ -1022,22 +1037,76 @@ function publishServer(name) {
 }
 function removeServer(id) { net.removeServer(id); S.myServers = S.myServers.filter(x => x !== id); save(); if (net.server === id) joinServer(0); }
 function joinServer(k) {
+  if (k === AUC_KEY && !aucOn && mode !== 'idle' && mode !== 'charge') { ui.toast('Сначала закончи с яйцом'); return; }
+  if (k === AUC_KEY && S.server !== AUC_KEY) S.aucBack = S.server; // куда вернуться из аукциона
   S.server = k; save();
   net.join(k === -1 ? null : k);
   if (EV) EV.setServer(wipeKindOf(k));
   for (const [id, o] of others) removeOther(id);
-  plotTimer = 1.6; // подождать, кто где стоит, потом выбрать загон
+  setAuc(k === AUC_KEY);
+  plotTimer = aucOn ? 0 : 1.6; // подождать, кто где стоит, потом выбрать загон
   refreshPlots();
+  if (aucOn) { sendState(); return; }
   if (k !== -1) ui.toast(`${serverName(k)}: ищем свободный загон…`);
   else { ui.toast('Играешь один'); if (me.plot !== 1) { me.plot = 1; spawnAtPlot(); refreshPlots(); } }
 }
 function pickPlot() {
+  if (aucOn) return;
   const taken = new Set(); for (const o of others.values()) if (o.plot >= 0) taken.add(o.plot);
   if (!taken.has(me.plot)) return;
   const order = [1, 0, 2, 4, 3, 5].filter(k => !taken.has(k));
   if (!order.length) { ui.toast('На сервере нет свободных загонов — выбери другой сервер в настройках'); return; }
   me.plot = order[0]; spawnAtPlot(); refreshPlots(); sendState();
   ui.toast(`Твой загон №${me.plot + 1}`);
+}
+// ---------- аукцион: отдельный сервер, но ты не у загонов, а в доме на 101 этаж ----------
+let house = null, aucOn = false;
+function setAuc(on) {
+  if (on === aucOn) return;
+  aucOn = on; document.body.classList.toggle('auc', on);
+  if (mode === 'charge') { mode = 'idle'; ui.meter(false); }
+  if (afk.on) setAfk(false);
+  if (me.onTM) leaveTM();
+  me.walkTo = null; camInit = false;
+  if (on) {
+    if (!house) house = createHouse(scene);
+    house.g.visible = true; house.setFloor(1);
+    me.pos.copy(house.spot('spawn')); me.y = 0; me.vy = 0; me.ry = Math.PI; cam.yaw = 0; cam.pitch = 0.3;
+    ui.toast('Ты в доме аукциона! Подойди к стойке — там продаются все питомцы. Лифт на другие этажи — слева', 'big', '#ffd23f');
+  } else {
+    if (house) house.g.visible = false;
+    spawnAtPlot();
+  }
+  syncPenEggs(); ui.update();
+}
+function goFloor(f) {
+  if (!aucOn || !house) return;
+  f = Math.max(1, Math.min(FLOORS, f | 0));
+  ui.close(); me.walkTo = null;
+  ui.fade(() => {
+    house.setFloor(f);
+    me.pos.copy(house.spot('arrive')); me.ry = Math.PI / 2; cam.yaw = -Math.PI / 2; camInit = false; me.lastSent = 0;
+    const F = floorInfo(f);
+    ui.toast(`Этаж ${f}: ${F.kind < 0 ? 'питомцы без ауры' : F.name}`, 'big', F.c[0]);
+  });
+  SFX.tone(660, 0.25, 'sine', 0.1, 1.5);
+}
+function leaveAuc() {
+  const b = S.aucBack;
+  joinServer(b === -1 ? -1 : (b !== AUC_KEY && b !== 'auto' && okServer(b)) ? b : bestServer());
+}
+// купить питомца: цена = доход × 1000. Встаёт в загон, если там есть место, иначе в инвентарь (или рюкзак)
+function aucBuy(p) {
+  if (!aucOn) return { err: 'far' };
+  const q = p.i < 0 ? { b: ADMIN_B, i: -1, r: 4, s: 1 } : { b: clampInt(p.b, 0, D.BIOMES.length - 1), i: clampInt(p.i, 0, D.PETS_PER_EGG - 1), r: clampInt(p.r, 0, 3), s: 1 };
+  if (p.a >= 0 && p.a < D.AURAS.length) q.a = p.a | 0;
+  const price = D.aucPrice(q);
+  if (S.coins < price) return { err: 'money', price };
+  S.coins -= price;
+  const where = S.pets.length < D.penCap(S.pen) ? 'pen' : S.inv.length < INV_SLOTS ? 'inv' : 'bag';
+  giveGift({ t: 'pet', p: q });
+  SFX.coin();
+  return { ok: true, where, price, p: q };
 }
 net.on = m => {
   let o = others.get(m.id);
@@ -1053,14 +1122,14 @@ net.on = m => {
     const sh = /^#[0-9a-f]{6}$/i.test(m.sh) ? m.sh : '#3fa9f5';
     const st = { n: name, pe: clampInt(m.pe, 0, D.PEN_MAX), tm: clampInt(m.tm, 0, D.TM_MAX), sh };
     const pets = Array.isArray(m.ps) ? m.ps.slice(0, 64).filter(okPet).map(unpackPet) : [];
-    const newPlot = clampInt(m.pl, 0, D.PLOTS - 1);
+    const newPlot = m.pl === -1 ? -1 : clampInt(m.pl, 0, D.PLOTS - 1); // -1 — игрок в аукционе, загона нет
     // два игрока на одном загоне — уступает тот, у кого id больше
     if (newPlot === me.plot && net.server !== null && S.id > m.id) { o.plot = newPlot; o.st = st; o.pets = pets; plotTimer = 0.2; }
-    if (!o.obj || o.st?.sh !== sh || o.st?.n !== name) { if (o.obj) scene.remove(o.obj); o.obj = M.makeCharacter(sh); const lb = M.textSprite(name, '#fff36b', 0.9); lb.position.y = 2.15; o.obj.add(lb); scene.add(o.obj); const q = PLOT_POS[newPlot]; o.obj.position.set(q.x + 3, 0, q.z + q.side * 9.5); o.tx = o.obj.position.x; o.tz = o.obj.position.z; }
+    if (!o.obj || o.st?.sh !== sh || o.st?.n !== name) { if (o.obj) scene.remove(o.obj); o.obj = M.makeCharacter(sh); const lb = M.textSprite(name, '#fff36b', 0.9); lb.position.y = 2.15; o.obj.add(lb); scene.add(o.obj); if (newPlot >= 0) { const q = PLOT_POS[newPlot]; o.obj.position.set(q.x + 3, 0, q.z + q.side * 9.5); } else if (house) o.obj.position.copy(house.spot('spawn')); o.tx = o.obj.position.x; o.tz = o.obj.position.z; }
     o.plot = newPlot; o.st = st; o.pets = pets;
     refreshPlots();
   } else if (m.t === 'P') {
-    o.tx = +m.x || 0; o.tz = +m.z || 0; o.ty = Math.max(0, Math.min(5, +m.y || 0)); o.ry = +m.r || 0; o.a = m.a | 0;
+    o.tx = +m.x || 0; o.tz = +m.z || 0; o.ty = Math.max(0, Math.min(5, +m.y || 0)); o.ry = +m.r || 0; o.a = m.a | 0; o.f = clampInt(m.f, 0, FLOORS);
   } else if (m.t === 'T' && o.obj) {
     otherThrow(o, +m.h || 1, m.tr, clampInt(m.c, 1, 10));
   } else if (m.t === 'H' && o.st) {
@@ -1179,6 +1248,7 @@ function updateOthers(dt) {
   for (const [id, o] of others) {
     if (now - o.at > 12000) { removeOther(id); refreshPlots(); continue; }
     if (!o.obj) continue;
+    o.obj.visible = !aucOn || !house || (o.f || 1) === house.floor; // в аукционе видно только тех, кто на твоём этаже
     const p = o.obj.position, dx = o.tx - p.x, dz = o.tz - p.z, d = Math.hypot(dx, dz);
     if (d > 20) p.set(o.tx, 0, o.tz); else { p.x += dx * Math.min(1, dt * 8); p.z += dz * Math.min(1, dt * 8); }
     p.y += ((o.ty || 0) + (EV ? EV.groundAt(p.x, p.z) : 0) - p.y) * Math.min(1, dt * 12);
@@ -1201,7 +1271,7 @@ function netTick() {
   if (plotTimer > 0) { plotTimer -= dt; if (plotTimer <= 0) pickPlot(); }
   netTimer -= dt; stTimer -= dt;
   const a = me.onTM ? 2 : me.anim;
-  if (netTimer <= 0) { netTimer = 0.15; const mv = Math.abs(me.pos.x - (me.lx || 0)) + Math.abs(me.pos.z - (me.lz || 0)) + Math.abs(me.y - (me.ly || 0)); if (mv > 0.02 || a !== me.la || now - me.lastSent > 2000) { me.ly = me.y; net.send({ t: 'P', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), y: +me.y.toFixed(2), r: +me.ry.toFixed(2), a }); me.lx = me.pos.x; me.lz = me.pos.z; me.la = a; me.lastSent = now; } }
+  if (netTimer <= 0) { netTimer = 0.15; const mv = Math.abs(me.pos.x - (me.lx || 0)) + Math.abs(me.pos.z - (me.lz || 0)) + Math.abs(me.y - (me.ly || 0)); if (mv > 0.02 || a !== me.la || now - me.lastSent > 2000) { me.ly = me.y; net.send({ t: 'P', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), y: +me.y.toFixed(2), r: +me.ry.toFixed(2), a, ...(aucOn && house ? { f: house.floor } : {}) }); me.lx = me.pos.x; me.lz = me.pos.z; me.la = a; me.lastSent = now; } }
   if (stTimer <= 0) { stTimer = 3; sendState(); }
 }
 setInterval(netTick, 150);
@@ -1405,6 +1475,7 @@ const G = {
   },
   get mode() { return mode; }, get plot() { return me.plot; }, get trade() { return trade; },
   tradeAnswer, tradeCancel, tradeToggle, tradeReady, TRADE_MAX,
+  get aucOn() { return aucOn; }, get house() { return house; }, goFloor, leaveAuc, aucBuy, FLOORS, floorInfo,
   startCharge, releaseCharge, hatchTap, hatchPenEgg, hatchAllReady, eggReady, EGG_MAX, get eggFly() { return !!eggFly; }, eggCount, eggOwned, setEggN, buyMulti, goToStall, spinWheel, wheelWait, get wipe() { return EV && EV.active; }, goLandscape, setAfk, rankRows, jump, claimDaily, claimTime, dailyReady, timeReady, checkUpdate, doUpdate, get newVersion() { return newVer; }, get afk() { return afk.on; },
 };
 const ui = new UI(G);
@@ -1495,6 +1566,7 @@ function step(dt) {
   for (const m of M.adminMats) m.emissive.setHSL((performance.now() / 3000) % 1, 1, 0.5);
   if (W.stalls.gift) W.stalls.gift.userData.ready = dailyReady() || timeReady();
   M.updateAuras(dt, performance.now() / 1000); M.updateFusers(dt);
+  if (aucOn && house) house.update(dt, performance.now() / 1000);
   fxSpark.update(dt); fxConf.update(dt); fxStreak.update(dt); fxCloud.update(dt);
   updateCamera(dt);
   W.follow(me.pos, dt);

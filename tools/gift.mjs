@@ -3,6 +3,7 @@
 //   node tools/gift.mjs admin <ник>         — подарить Админ Пэта
 //   node tools/gift.mjs check <gid>         — лежит ли ещё подарок (пусто — уже забрали)
 //   node tools/gift.mjs take <ник>          — забрать у игрока Админ Пэтов (сработает, когда он зайдёт в игру версии 1.9.0+)
+//   node tools/gift.mjs unrec <id>          — убрать игрока из таблиц рекордов (например, тестового «ИгрокNNN» после проверки сайта)
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ROOT = 'eggtoss/v1/';
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -54,6 +55,12 @@ const links = (await Promise.all(BROKERS.map(u => link(u, onMsg)))).filter(Boole
 console.log('подключено к серверам:', links.length, 'из', BROKERS.length);
 if (!links.length) process.exit(1);
 
+if (cmd === 'unrec') { // пустое сохранённое сообщение стирает запись на сервере
+  if (!/^[a-z0-9]{4,20}$/.test(arg || '')) { console.log('нужен id игрока из list'); process.exit(1); }
+  links.forEach(l => l.pub(ROOT + 'rec/' + arg, '', true));
+  await sleep(1500); links.forEach(l => l.close());
+  console.log('убрал из рекордов:', arg); process.exit(0);
+}
 if (cmd === 'list') {
   links.forEach(l => { l.sub(ROOT + 'rec/+'); l.sub(ROOT + 'hb'); l.sub(ROOT + 'gift/+'); l.sub(ROOT + 'take/+'); });
   await sleep(9000);

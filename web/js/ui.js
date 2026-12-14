@@ -1,11 +1,11 @@
 // Интерфейс: верхние цифры, кнопки, окна прокачки, питомцев, ларька и настроек.
-import * as D from './data.js?v=1.13.0';
-import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.13.0';
-import { trailPreview } from './trails.js?v=1.13.0';
-import { SFX } from './sfx.js?v=1.13.0';
-import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.13.0';
-import { openBook } from './book.js?v=1.13.0';
-import { CHANGELOG, fmtDay, sizeLevel } from './changelog.js?v=1.13.0';
+import * as D from './data.js?v=1.14.0';
+import { petThumb, fenceThumb, tmThumb, eggIcon } from './thumbs.js?v=1.14.0';
+import { trailPreview } from './trails.js?v=1.14.0';
+import { SFX } from './sfx.js?v=1.14.0';
+import { PRIZES, drawWheelFace, WIPE_SERVERS, WIPE_NAME, wipeDay, wipeOpen } from './event.js?v=1.14.0';
+import { openBook, petPic, sheetList } from './book.js?v=1.14.0';
+import { CHANGELOG, fmtDay, sizeLevel } from './changelog.js?v=1.14.0';
 
 const teeth = Array.from({ length: 8 }, (_, k) => `<rect x="13.5" y="1.5" width="5" height="7" rx="1.5" transform="rotate(${k * 45} 16 16)"/>`).join('');
 export const IC = {
@@ -157,7 +157,7 @@ export class UI {
     this.jumpBtn.style.display = busy || G.afk ? 'none' : '';
     this.setBtn.classList.toggle('can', !!G.newVersion);
     if (busy || G.afk) this.slotMenu.classList.remove('on');
-    this.thr.style.display = busy ? 'none' : '';
+    this.thr.style.display = busy || G.aucOn ? 'none' : '';
     // клетки инвентаря
     const sig = S.inv.map(p => D.petKey(p) + ':' + p.r + ':' + (p.s || 1)).join('|') + '#' + S.bag.length;
     if (sig !== this.invSig) {
@@ -175,7 +175,7 @@ export class UI {
     // сервер
     const k = G.net.server;
     if (k === null || k === undefined) { this.srv.className = 'srv'; this.srv.lastChild.textContent = 'Игра без сервера'; }
-    else { const n = 1 + [...G.others.values()].filter(o => o.st).length; this.srv.className = 'srv' + (G.net.online ? ' on' : ''); this.srv.lastChild.textContent = `${G.serverName(k)} · загон №${G.plot + 1} · игроков: ${n}`; }
+    else { const n = 1 + [...G.others.values()].filter(o => o.st).length; this.srv.className = 'srv' + (G.net.online ? ' on' : ''); this.srv.lastChild.textContent = G.aucOn && G.house ? `Аукцион · этаж ${G.house.floor} · игроков: ${n}` : `${G.serverName(k)} · загон №${G.plot + 1} · игроков: ${n}`; }
     const now = performance.now();
     if (this.sheet && now - this.lastRefresh > 400) { this.lastRefresh = now; this.refreshers.forEach(f => f()); }
   }
@@ -262,6 +262,9 @@ export class UI {
     if (key === 'sell') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Продать питомцев</span>'; }
     else if (key === 'fuse') { this.ctxBtn.className = 'btn purple ctx on'; this.ctxBtn.innerHTML = IC.fuse + '<span>Объединить питомцев</span>'; }
     else if (key === 'gift') { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.gift + '<span>Открыть подарки</span>'; }
+    else if (key === 'auc') { this.ctxBtn.className = 'btn orange ctx on'; this.ctxBtn.innerHTML = IC.coin + '<span>Аукцион: купить питомца</span>'; }
+    else if (key === 'lift') { this.ctxBtn.className = 'btn blue ctx on'; this.ctxBtn.innerHTML = IC.up + '<span>Лифт: выбрать этаж</span>'; }
+    else if (key === 'exit') { this.ctxBtn.className = 'btn ctx on'; this.ctxBtn.innerHTML = IC.right + '<span>Выйти из аукциона</span>'; }
     else if (key === 'wheel') { this.ctxBtn.className = 'btn orange ctx on wheelctx'; this.ctxBtn.innerHTML = IC.star + '<span>Крутить колесо фортуны!</span>'; }
     else if (key) { this.ctxBtn.className = 'btn pink ctx on'; this.ctxBtn.innerHTML = IC.shop + '<span>Зайти в ларёк следов</span>'; }
   }
@@ -959,13 +962,13 @@ export class UI {
     this.open('Серверы', 'blue', b => {
       b.append(el('div', 'info', 'Питомцы, деньги и прокачка одинаковые на любом сервере. На одном сервере до 6 игроков — у каждого свой загон в закрытой зоне.'));
       const list = el('div'); b.append(list);
-      const row = (key, title, sub, extra) => {
+      const row = (key, title, sub, extra, max = D.PLOTS) => {
         const counts = net.counts(), cur = net.server, who = counts[key] || [];
         const n = who.length + (cur === key ? 1 : 0);
         const r = el('div', 'srvrow' + (cur === key ? ' on' : ''));
-        const g = el('div', 'grow'); g.append(el('div', 'nm', `${esc(title)} · ${n} из ${D.PLOTS}`), el('div', 'who', esc(who.length ? 'Играют: ' + who.join(', ') : sub)));
+        const g = el('div', 'grow'); g.append(el('div', 'nm', `${esc(title)} · ${n} из ${max}`), el('div', 'who', esc(who.length ? 'Играют: ' + who.join(', ') : sub)));
         const btn = el('button', 'btn' + (who.length && cur !== key ? '' : ' blue'), cur === key ? 'Ты здесь' : who.length ? 'Перейти к ним' : 'Перейти');
-        btn.disabled = cur === key || n >= D.PLOTS;
+        btn.disabled = cur === key || n >= max;
         btn.onclick = () => { G.joinServer(key); this.close(); };
         r.append(g); if (extra) r.append(extra); r.append(btn);
         return r;
@@ -975,6 +978,10 @@ export class UI {
         list.innerHTML = '';
         // вайп-серверы: каждый день с 17:20 до 18:40, вайп на них 17:30–18:30
         const now = Date.now(), d = wipeDay(now), mm = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+        // аукцион — всегда открыт: дом на 101 этаж, где продаются все питомцы со всеми аурами
+        list.append(el('div', 'h4', 'Аукцион'));
+        const la = el('div', 'srvlist'), ra = row('auction', 'Аукцион', `Дом на ${G.FLOORS} этаж: продаются все питомцы со всеми аурами. Загонов там нет`, null, 30);
+        ra.classList.add('aucsrv'); la.append(ra); list.append(la);
         list.append(el('div', 'h4', 'Вайп-серверы'));
         const lw = el('div', 'srvlist');
         if (wipeOpen(now)) {
@@ -1032,6 +1039,116 @@ export class UI {
       // список обновляется сам, но не трогаем, пока пишут название
       this.refreshers = [() => { if (performance.now() - (this._srvT || 0) < 2500) return; this._srvT = performance.now(); const f = list.querySelector('.addsrv .set-row'); if (!f || f.style.display === 'none') draw(); }];
     });
+  }
+
+  // ---------- аукцион: на этаже продаются все питомцы с аурами этого вида, цена = доход × 1000 ----------
+  openAuction(o = {}) {
+    const G = this.G, S = G.S, H = G.house; if (!H || !G.aucOn) return;
+    const F = H.info, kind = F.kind;
+    const st = this.aucSt || (this.aucSt = { b: D.BIOME_ORDER[0], r: 0, v: 0 });
+    let hi = -2;
+    if (o.p) { st.b = o.p.i < 0 ? -1 : o.p.b; if (o.p.i >= 0) st.r = o.p.r; if (o.p.a >= 0) st.v = o.p.a % D.AURA_VARS; hi = o.p.i; }
+    let sheets = null; const sp = sheetList().then(L => { sheets = L; });
+    this.sideNext = 'auc';
+    this.open(`Аукцион · этаж ${F.f}`, 'orange', b => {
+      const head = el('div', 'auc-fl' + (F.rb ? ' rb' : ''), `<div class="g"><b>Этаж ${F.f}</b><span>${esc(kind < 0 ? 'Питомцы без ауры' : F.name)}</span></div>`);
+      head.style.setProperty('--a', F.c[0]); head.style.setProperty('--b', F.c[1]); if (!F.rb && lightCol(F.c[0])) head.classList.add('lt');
+      const lift = el('button', 'btn blue', IC.up + '<span>Лифт</span>'); lift.onclick = () => { SFX.click(); this.openLift(); };
+      head.append(lift); b.append(head);
+      b.append(el('div', 'info', 'Цена = сколько питомец даёт в секунду × 1000. Купленный встаёт в загон, а если там нет места — в инвентарь.'));
+      // аура этажа: 100 вариантов, листаем стрелками или ползунком
+      const aIdx = () => kind < 0 ? -1 : kind * D.AURA_VARS + st.v;
+      let vName = null, rng = null;
+      if (kind >= 0) {
+        const box = el('div', 'auc-v');
+        const prev = el('button', 'btn gray av', '<svg class="ic" viewBox="0 0 32 32"><path d="M27 16H8M16 7l-9 9 9 9" stroke="#fff" stroke-width="4.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+        const next = el('button', 'btn gray av', IC.right);
+        vName = el('div', 'vn');
+        const mid = el('div', 'mid'); rng = el('input'); rng.type = 'range'; rng.min = 1; rng.max = D.AURA_VARS; rng.value = st.v + 1;
+        mid.append(vName, rng);
+        box.append(prev, mid, next); b.append(box);
+        const setV = v => { st.v = Math.max(0, Math.min(D.AURA_VARS - 1, v)); rng.value = st.v + 1; drawV(); grid(); };
+        prev.onclick = () => { SFX.click(); setV(st.v - 1); }; next.onclick = () => { SFX.click(); setV(st.v + 1); };
+        rng.oninput = () => setV(+rng.value - 1);
+      }
+      const drawV = () => { if (!vName) return; const A = D.AURAS[aIdx()]; vName.innerHTML = `<b>${st.v + 1} из ${D.AURA_VARS}:</b> ${esc(A.name)} <i>+${D.fmt(A.bonus)}/с</i>`; };
+      // яйца (и Админ Пэт)
+      const eggs = el('div', 'auc-eggs'); b.append(eggs);
+      const chips = [];
+      const chip = (bb) => {
+        const c = el('button', 'auc-e' + (bb < 0 ? ' adm' : ''));
+        if (bb < 0) c.append(el('div', 'ap'), el('span', '', 'Админ Пэт'));
+        else { c.append(eggIcon(bb, 34, 44), el('span', '', esc(D.BIOMES[bb].name))); }
+        c.onclick = () => { SFX.click(); st.b = bb; hi = -2; drawEggs(); grid(); };
+        chips.push([bb, c]); eggs.append(c);
+      };
+      chip(-1); D.BIOME_ORDER.forEach(chip);
+      const drawEggs = () => { chips.forEach(([bb, c]) => c.classList.toggle('on', bb === st.b)); tabs.style.display = st.b < 0 ? 'none' : ''; };
+      // редкость
+      const tabs = el('div', 'tabs auc-r'); b.append(tabs);
+      const tb = [0, 1, 2, 3].map(r => { const t = el('button', 'tab r' + r, esc(D.RARITY[r].name[0])); t.onclick = () => { SFX.click(); st.r = r; hi = -2; tb.forEach((x, k) => x.classList.toggle('on', k === r)); grid(); }; tabs.append(t); return t; });
+      tb.forEach((x, k) => x.classList.toggle('on', k === st.r));
+      const list = el('div', 'auc-grid'); b.append(list);
+      const btns = [];
+      const grid = () => {
+        list.innerHTML = ''; btns.length = 0;
+        const a = aIdx(), pets = st.b < 0 ? [{ b: 24, i: -1, r: 4, s: 1 }] : Array.from({ length: D.PETS_PER_EGG }, (_, i) => ({ b: st.b, i, r: st.r, s: 1 }));
+        const okSheet = st.b >= 0 && sheets && sheets.eggs[st.b] === D.BIOMES[st.b].list.join(',');
+        pets.forEach(p => {
+          if (a >= 0) p.a = a;
+          const inc = D.petIncome(p), price = D.aucPrice(p);
+          const c = el('div', 'auc-c r' + p.r + (p.i === hi ? ' hi' : '') + (a >= 0 ? ' au' : ''));
+          if (a >= 0) { c.style.setProperty('--a', D.AURAS[a].c[0]); if (D.AURAS[a].rb) c.classList.add('rb'); }
+          let pic;
+          if (p.i < 0) { pic = el('div', 'pic'); pic.style.backgroundImage = 'url("book/admin.webp?v=' + D.VERSION + '")'; pic.style.backgroundSize = 'contain'; }
+          else pic = petPic(p.b, p.i, p.r, okSheet, sheets ? sheets.cols : 14);
+          c.append(pic, el('div', 'nm', esc(D.petName(p))), el('div', 'inc', IC.coin + '<span>' + D.fmt(inc) + '/с</span>'));
+          const t = IC.coin + '<span>' + D.fmt(price) + '</span>';
+          const btn = el('button', 'btn yellow buy', t);
+          btn.onclick = () => {
+            if (S.coins < price) { SFX.click(); this.toast('Не хватает монет: нужно ' + D.fmt(price)); return; }
+            if (!btn.classList.contains('confirm')) { btns.forEach(x => { if (x.b.classList.contains('confirm')) { x.b.classList.remove('confirm'); x.b.innerHTML = x.t; } }); btn.classList.add('confirm'); btn.innerHTML = '<span>Купить за ' + D.fmt(price) + '?</span>'; SFX.click(); return; }
+            const r = G.aucBuy(p);
+            btn.classList.remove('confirm'); btn.innerHTML = t;
+            if (r.ok) { this.toast(`Куплен: ${D.petName(r.p)}! ${r.where === 'pen' ? 'Он у тебя в загоне' : r.where === 'inv' ? 'Он в инвентаре' : 'Он в рюкзаке'}`, 'big', '#fff36b'); this.update(); upd(); }
+            else if (r.err === 'money') this.toast('Не хватает монет');
+          };
+          btns.push({ b: btn, t, price });
+          c.append(btn); list.append(c);
+        });
+        upd();
+        const h = list.querySelector('.hi'); if (h) setTimeout(() => h.scrollIntoView({ block: 'center' }), 30);
+      };
+      const upd = () => { for (const x of btns) x.b.classList.toggle('no', S.coins < x.price); };
+      drawV(); drawEggs(); grid();
+      sp.then(() => { if (list.isConnected && st.b >= 0) grid(); });
+      const ce = eggs.querySelector('.on'); if (ce) setTimeout(() => ce.scrollIntoView({ inline: 'center', block: 'nearest' }), 30);
+      this.refreshers = [upd];
+    });
+  }
+  // ---------- лифт: 101 этаж ----------
+  openLift() {
+    const G = this.G, H = G.house; if (!H || !G.aucOn) return;
+    this.sideNext = 'lift';
+    this.open('Лифт', 'blue', b => {
+      b.append(el('div', 'info', `${G.FLOORS} этаж. На 1-м — питомцы без ауры, дальше на каждом этаже свой вид ауры. Чем выше этаж, тем круче аура и дороже питомцы.`));
+      const grid = el('div', 'lift-g');
+      for (let f = 1; f <= G.FLOORS; f++) {
+        const F = G.floorInfo(f);
+        const btn = el('button', 'lf' + (f === H.floor ? ' on' : '') + (F.rb ? ' rb' : ''), `<b>${f}</b><span>${esc(f === 1 ? 'Без ауры' : F.name.replace(/ аура$/, ''))}</span>`);
+        btn.style.setProperty('--a', F.c[0]); btn.style.setProperty('--b', F.c[1]); if (!F.rb && lightCol(F.c[0])) btn.classList.add('lt');
+        btn.onclick = () => { SFX.click(); if (f === H.floor) { this.close(); return; } G.goFloor(f); };
+        grid.append(btn);
+      }
+      b.append(grid);
+      setTimeout(() => { const on = grid.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' }); }, 30);
+    });
+  }
+  // затемнение экрана (лифт едет)
+  fade(cb) {
+    const f = el('div', 'fadeov'); document.body.append(f);
+    requestAnimationFrame(() => f.classList.add('on'));
+    setTimeout(() => { try { cb(); } finally { f.classList.remove('on'); setTimeout(() => f.remove(), 450); } }, 400);
   }
 
   // ---------- подарки за дни игры ----------
@@ -1270,6 +1387,8 @@ export class UI {
     show(tab);
   }
 }
+// светлый цвет (бумажная, снежная аура…) — на нём пишем тёмным
+const lightCol = c => { const n = parseInt(String(c).slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) > 175; };
 const EFX = ['Нет эффекта', 'Изумрудный эффект', 'Золотой эффект', 'Алмазный эффект', 'Радужный эффект'];
 const cmpV = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let k = 0; k < 3; k++) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) - (y[k] || 0); return 0; };
 function shadeAura(A) { const c = A.c[0]; return c === '#ffffff' || c === '#fff36b' || c === '#ffffff' ? '#b8860b' : c; }
